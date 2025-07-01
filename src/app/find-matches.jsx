@@ -10,6 +10,14 @@ import { GOOGLE_PLACES_API_KEY } from '../utils/config'
 import ThemedView from "../components/ThemedView"
 import ThemedText from "../components/ThemedText"
 
+// Add this helper function at the top-level (outside the component)
+async function fetchMatches({ location, skillLevel, date }) {
+  // TODO: Replace with real API or DB call
+  // For now, return a fake empty array to simulate no matches
+  // You can later connect this to Firebase or your backend
+  return [];
+}
+
 const FindMatches = () => {
   const router = useRouter()
   const [searchLocation, setSearchLocation] = useState('')
@@ -26,11 +34,29 @@ const FindMatches = () => {
     setSearchDate(currentDate);
   };
 
-  const handleSearchMatches = () => {
-    Alert.alert(
-      'Search Matches',
-      `Searching for:\nLocation: ${searchLocation || 'Any'}\nSkill Level: ${searchSkillLevel || 'Any'}\nDate: ${searchDate.toDateString()}\nTime: ${searchTimeSlot || 'Any'}`
-    );
+  const handleSearchMatches = async () => {
+    // Simulate fetching matches based on filters
+    const matches = await fetchMatches({
+      location: searchLocation,
+      skillLevel: searchSkillLevel,
+      date: searchDate,
+    });
+    if (matches.length === 0) {
+      Alert.alert(
+        'No Matches Found',
+        'No matches are available for your selected criteria. Please try different filters.'
+      );
+      return;
+    }
+    // Navigate to /search and pass the search params (optionally matches)
+    router.push({
+      pathname: '/search',
+      params: {
+        location: searchLocation || '',
+        skillLevel: searchSkillLevel || '',
+        date: searchDate.toISOString(),
+      },
+    });
   };
 
   // All filter sections as a single array for FlatList rendering
