@@ -60,6 +60,16 @@ const Messages = () => {
         <TouchableOpacity
           style={styles.tabButton}
           onPress={() => {
+            if (router.pathname !== '/players') {
+              router.replace('/players');
+            }
+          }}
+        >
+          <Ionicons name="people-outline" size={24} color={router.pathname === '/players' ? "#007AFF" : "#007AFF"} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.tabButton}
+          onPress={() => {
             if (router.pathname !== '/messages') {
               router.replace('/messages');
             }

@@ -98,6 +98,12 @@ const AppLayout = () => {
                     title: 'Settings',
                     headerRight: () => null
                 }}/>
+                <Stack.Screen name="players" options={{
+                    title: 'Players'
+                }}/>
+                <Stack.Screen name="search" options={{
+                    title: 'Search Results'
+                }}/>
             </Stack>
         </>
     )
