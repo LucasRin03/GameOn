@@ -5,10 +5,10 @@ import { Ionicons } from '@expo/vector-icons'
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete'
 import DateTimePicker from '@react-native-community/datetimepicker'
 
-import { GOOGLE_PLACES_API_KEY } from '../utils/config'
+import { GOOGLE_PLACES_API_KEY } from '../../utils/config'
 
-import ThemedView from "../components/ThemedView"
-import ThemedText from "../components/ThemedText"
+import ThemedView from "../../components/ThemedView"
+import ThemedText from "../../components/ThemedText"
 
 // Add this helper function at the top-level (outside the component)
 async function fetchMatches({ location, skillLevel, date }) {
@@ -217,49 +217,6 @@ const FindMatches = () => {
         contentContainerStyle={{ paddingBottom: 100, paddingHorizontal: 16 }}
         showsVerticalScrollIndicator={false}
       />
-      {/* Bottom Navigation Bar (similar to Home/Find Matches) */}
-      <ThemedView style={styles.bottomTabBar}>
-        <TouchableOpacity
-          style={styles.tabButton}
-          onPress={() => {
-            if (router.pathname !== '/') {
-              router.replace('/');
-            }
-          }}
-        >
-          <Ionicons name="home-outline" size={24} color={router.pathname === '/' ? "#007AFF" : "#007AFF"} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.tabButton}
-          onPress={() => {
-            if (router.pathname !== '/find-matches') {
-              router.replace('/find-matches');
-            }
-          }}
-        >
-          <Ionicons name="search-outline" size={24} color={router.pathname === '/find-matches' ? "#007AFF" : "#007AFF"} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.tabButton}
-          onPress={() => {
-            if (router.pathname !== '/players') {
-              router.replace('/players');
-            }
-          }}
-        >
-          <Ionicons name="people-outline" size={24} color={router.pathname === '/players' ? "#007AFF" : "#007AFF"} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.tabButton}
-          onPress={() => {
-            if (router.pathname !== '/messages') {
-              router.replace('/messages');
-            }
-          }}
-        >
-          <Ionicons name="chatbubble-outline" size={24} color={router.pathname === '/messages' ? "#007AFF" : "#007AFF"} />
-        </TouchableOpacity>
-      </ThemedView>
     </ThemedView>
   )
 }
@@ -368,21 +325,6 @@ const styles = StyleSheet.create({
     color: 'white',
     fontSize: 16,
     fontWeight: 'bold',
-  },
-  bottomTabBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
-    paddingVertical: 10,
-    paddingBottom: 20, // Adjust for iPhone X safe area
-  },
-  tabButton: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 5,
   },
   tabButtonText: {
     fontSize: 12,

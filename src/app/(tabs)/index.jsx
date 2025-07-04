@@ -2,15 +2,15 @@ import { StyleSheet, ScrollView, TouchableOpacity, Platform, StatusBar, SafeArea
 import { Link, useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useState, useCallback } from 'react'
-import { auth, db } from '../utils/firebaseConfig'
+import { auth, db } from '../../utils/firebaseConfig'
 import { doc, getDoc } from 'firebase/firestore'
 import { signOut } from 'firebase/auth'
 import { Alert } from 'react-native'
 
-import ThemedView from "../components/ThemedView"
-import ThemedText from "../components/ThemedText"
-import ThemedLogo from "../components/ThemedLogo"
-import Spacer from "../components/Spacer"
+import ThemedView from "../../components/ThemedView"
+import ThemedText from "../../components/ThemedText"
+import ThemedLogo from "../../components/ThemedLogo"
+import Spacer from "../../components/Spacer"
 
 const topPadding = Platform.OS === 'android' ? StatusBar.currentHeight : 48;
 
@@ -119,49 +119,6 @@ const Home = () => {
           </ThemedView>
         </ScrollView>
       </SafeAreaView>
-      {/* Bottom Navigation Bar */}
-      <ThemedView style={styles.bottomTabBar}>
-        <TouchableOpacity
-          style={styles.tabButton}
-          onPress={() => {
-            if (router.pathname !== '/') {
-              router.replace('/')
-            }
-          }}
-        >
-          <Ionicons name="home-outline" size={24} color={router.pathname === '/' ? "#007AFF" : "#007AFF"} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.tabButton}
-          onPress={() => {
-            if (router.pathname !== '/find-matches') {
-              router.replace('/find-matches')
-            }
-          }}
-        >
-          <Ionicons name="search-outline" size={24} color={router.pathname === '/find-matches' ? "#007AFF" : "#007AFF"} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.tabButton}
-          onPress={() => {
-            if (router.pathname !== '/players') {
-              router.replace('/players')
-            }
-          }}
-        >
-          <Ionicons name="people-outline" size={24} color={router.pathname === '/players' ? "#007AFF" : "#007AFF"} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.tabButton}
-          onPress={() => {
-            if (router.pathname !== '/messages') {
-              router.replace('/messages')
-            }
-          }}
-        >
-          <Ionicons name="chatbubble-outline" size={24} color={router.pathname === '/messages' ? "#007AFF" : "#007AFF"} />
-        </TouchableOpacity>
-      </ThemedView>
     </ThemedView>
   )
 }
@@ -252,21 +209,6 @@ const styles = StyleSheet.create({
     padding: 15,
     borderRadius: 10,
     marginBottom: 10,
-  },
-  bottomTabBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
-    paddingVertical: 10,
-    paddingBottom: 20,
-  },
-  tabButton: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 5,
   },
   tabButtonText: {
     fontSize: 12,

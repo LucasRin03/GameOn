@@ -1,11 +1,11 @@
 import { View, TextInput, TouchableOpacity, FlatList, StyleSheet, Modal, SafeAreaView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useState, useEffect } from "react";
-import PlayerCard from "../components/PlayerCard";
+import PlayerCard from "../../components/PlayerCard";
 import Slider from "@react-native-community/slider";
-import ThemedView from "../components/ThemedView";
-import ThemedText from "../components/ThemedText";
-import { useTheme } from "../contexts/ThemeContext";
+import ThemedView from "../../components/ThemedView";
+import ThemedText from "../../components/ThemedText";
+import { useTheme } from "../../contexts/ThemeContext";
 import { useRouter } from "expo-router";
 
 const Players = () => {
@@ -245,51 +245,6 @@ const Players = () => {
           </View>
         </Modal>
       </View>
-
-      {/* Bottom Navigation Bar */}
-      <ThemedView style={styles.bottomTabBar}>
-      <TouchableOpacity
-        style={styles.tabButton}
-        onPress={() => {
-          if (router.pathname !== '/') {
-            router.replace('/');
-          }
-        }}
-      >
-        <Ionicons name="home-outline" size={24} color={router.pathname === '/' ? "#007AFF" : "#007AFF"} />
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.tabButton}
-        onPress={() => {
-          if (router.pathname !== '/find-matches') {
-            router.replace('/find-matches');
-          }
-        }}
-      >
-        <Ionicons name="search-outline" size={24} color={router.pathname === '/find-matches' ? "#007AFF" : "#007AFF"} />
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.tabButton}
-        onPress={() => {
-          if (router.pathname !== '/players') {
-            router.replace('/players');
-          }
-        }}
-      >
-        <Ionicons name="people-outline" size={24} color={router.pathname === '/players' ? "#007AFF" : "#007AFF"} />
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.tabButton}
-        onPress={() => {
-          if (router.pathname !== '/messages') {
-            router.replace('/messages');
-          }
-        }}
-      >
-        <Ionicons name="chatbubble-outline" size={24} color={router.pathname === '/messages' ? "#007AFF" : "#007AFF"} />
-        {hasNewMessages && <View style={styles.notificationBadge} />}
-      </TouchableOpacity>
-      </ThemedView>
     </ThemedView>
   );
 };
@@ -376,22 +331,6 @@ const styles = StyleSheet.create({
   sortButtonTextSelected: {
     color: "#fff",
     fontWeight: "bold",
-  },
-  bottomTabBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
-    paddingVertical: 10,
-    paddingBottom: 20,
-  },
-  tabButton: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 5,
-    position: 'relative',
   },
   notificationBadge: {
     position: 'absolute',
