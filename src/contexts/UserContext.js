@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { auth, db } from '../utils/firebaseConfig';
 import { doc, getDoc } from 'firebase/firestore';
+import { Image } from 'react-native';
 
 const UserContext = createContext();
 
@@ -22,7 +23,14 @@ export const UserProvider = ({ children }) => {
         try {
           const userDoc = await getDoc(doc(db, 'users', user.uid));
           if (userDoc.exists()) {
-            setUserData(userDoc.data());
+            const data = userDoc.data();
+            
+            // Prefetch profile photo if it exists
+            if (data.profilePhoto) {
+              await Image.prefetch(data.profilePhoto);
+            }
+            
+            setUserData({ uid: user.uid, ...data });
           }
         } catch (error) {
           console.error('Error fetching user data:', error);

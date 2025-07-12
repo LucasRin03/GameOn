@@ -4,7 +4,7 @@ import { useTheme } from "../../contexts/ThemeContext";
 import { Colors } from "../../constants/Colors";
 import { TouchableOpacity } from "react-native";
 import { useRouter } from "expo-router";
-import { useUser } from "../../contexts/UserContexts";
+import { useUser } from "../../contexts/UserContext";
 import { Image as ExpoImage } from 'expo-image'; 
 
 export default function TabsLayout() {

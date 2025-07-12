@@ -111,7 +111,7 @@ const AppLayout = () => {
     <>
       <StatusBar style={theme === "dark" ? "light" : "dark"} />
       <Stack
-        screenOptions={{
+        screenOptions={({ route }) => ({
           headerStyle: { 
             backgroundColor: themeColors.navBackground 
           },
@@ -120,14 +120,15 @@ const AppLayout = () => {
             fontWeight: 'bold',
             color: themeColors.title,
           },
-          headerRight: () => (
+          // Only show profile button on tab screens
+          headerRight: route.name === "(tabs)" ? () => (
             <ProfileButton
               profilePhotoUrl={profilePhotoUrl}
               themeColors={themeColors}
               onPress={() => router.push('/settings')}
             />
-          ),
-        }}
+          ) : undefined,
+        })}
       >
         <Stack.Screen
           name="(tabs)"

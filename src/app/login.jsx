@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, TextInput, Button, Alert, SafeAreaView } from 'react-native';
+import { StyleSheet, View, TextInput, Button, Alert, SafeAreaView, useColorScheme } from 'react-native';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth, db } from '../utils/firebaseConfig';
 import { collection, query, where, getDocs } from 'firebase/firestore';
