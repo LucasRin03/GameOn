@@ -14,25 +14,14 @@ const Messages = () => {
 
   return (
     <ThemedView style={styles.container}>
-      <ScrollView style={styles.scrollView}>
-        <ThemedView style={styles.header}>
-          <ThemedText style={styles.title}>Messages</ThemedText>
-        </ThemedView>
-
-        <ThemedView style={styles.content}>
+      <ScrollView style={styles.scrollView} contentContainerStyle={{ flexGrow: 1, backgroundColor: '#E0F2FE' }}>
+        <View style={styles.content}>
           {/* Placeholder for chat list */}
-          <ThemedView style={styles.messagePreviewCard}>
+          <View style={styles.messagePreviewCard}>
             <ThemedText style={styles.messageTitle}>No new messages</ThemedText>
-            <ThemedText>Start a conversation to see chats here!</ThemedText>
-          </ThemedView>
-          {/* Example of a message preview (will be dynamically loaded later) */}
-          {/*
-          <ThemedView style={styles.messagePreviewCard}>
-            <ThemedText style={styles.messageTitle}>John Doe</ThemedText>
-            <ThemedText>Hey, are you free for a game on Friday?</ThemedText>
-          </ThemedView>
-          */}
-        </ThemedView>
+            <ThemedText style={styles.messageText}>Start a conversation to see chats here!</ThemedText>
+          </View>
+        </View>
       </ScrollView>
     </ThemedView>
   )
@@ -43,32 +32,44 @@ export default Messages
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#E0F2FE',
   },
   scrollView: {
     flex: 1,
   },
   header: {
-    padding: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    padding: 24,
+    alignItems: 'center',
+    backgroundColor: 'transparent',
   },
   content: {
     padding: 20,
+    backgroundColor: 'transparent',
   },
   messagePreviewCard: {
-    backgroundColor: '#f5f5f5',
-    padding: 15,
-    borderRadius: 10,
-    marginBottom: 10,
+    backgroundColor: '#fff',
+    padding: 18,
+    borderRadius: 16,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: '#e3e8ee',
   },
   messageTitle: {
     fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 5,
+    color: '#222',
+  },
+  messageText: {
+    color: '#444',
+    fontSize: 15,
+  },
+  linkText: {
+    color: '#007AFF',
+    textDecorationLine: 'underline',
+    fontSize: 15,
+    marginTop: 2,
+    fontWeight: 'bold',
   },
   notificationBadge: {
     position: 'absolute',

@@ -1,23 +1,31 @@
 import { useState, useEffect } from 'react'
-import { StyleSheet, FlatList, TouchableOpacity, Platform, Alert, TextInput, View, Modal } from 'react-native'
+import { StyleSheet, FlatList, TouchableOpacity, Platform, Alert, TextInput, View, Modal, ActivityIndicator } from 'react-native'
 import { useRouter } from 'expo-router'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import { Ionicons } from '@expo/vector-icons'
 import * as Location from 'expo-location'
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete'
 import { GOOGLE_PLACES_API_KEY } from '../utils/config'
+import { auth, db } from '../utils/firebaseConfig'
+import { addDoc, collection } from 'firebase/firestore'
 
 import ThemedView from "../components/ThemedView"
 import ThemedText from "../components/ThemedText"
 
 // Helper to round time to the nearest 30 minutes
 const roundToNearestHalfHour = (date) => {
-  const minutes = date.getMinutes();
+  const d = new Date(date);
+  const minutes = d.getMinutes();
   const roundedMinutes = Math.round(minutes / 30) * 30;
-  date.setMinutes(roundedMinutes);
-  date.setSeconds(0);
-  date.setMilliseconds(0);
-  return date;
+  d.setMinutes(roundedMinutes % 60);
+  d.setSeconds(0);
+  d.setMilliseconds(0);
+  // If rounding up to 60, increment the hour
+  if (roundedMinutes === 60) {
+    d.setHours(d.getHours() + 1);
+    d.setMinutes(0);
+  }
+  return d;
 };
 
 const CreateMatch = () => {
@@ -36,7 +44,16 @@ const CreateMatch = () => {
   const [notes, setNotes] = useState('')
   const [isLoadingLocation, setIsLoadingLocation] = useState(false)
   const [currentLocation, setCurrentLocation] = useState(null)
-  const [showLocationModal, setShowLocationModal] = useState(false);
+  const [showLocationModal, setShowLocationModal] = useState(false)
+  // New state variables
+  const [matchType, setMatchType] = useState('singles')
+  const [matchVisibility, setMatchVisibility] = useState('public')
+  const [matchFee, setMatchFee] = useState('')
+  const [equipment, setEquipment] = useState({
+    balls: false,
+    rackets: false
+  })
+  const [isCreating, setIsCreating] = useState(false)
 
   useEffect(() => {
     (async () => {
@@ -75,13 +92,13 @@ const CreateMatch = () => {
       setShowStartTimePicker(false)
     }
     if (selectedTime) {
-      const newTime = roundToNearestHalfHour(new Date(selectedTime));
+      const newTime = roundToNearestHalfHour(selectedTime);
       setStartTime(newTime);
 
       // Ensure end time is at least 30 minutes after start time
       const minEndTime = new Date(newTime.getTime() + 30 * 60 * 1000);
       if (endTime.getTime() < minEndTime.getTime()) {
-        setEndTime(minEndTime);
+        setEndTime(roundToNearestHalfHour(minEndTime));
       }
     }
   };
@@ -91,7 +108,7 @@ const CreateMatch = () => {
       setShowEndTimePicker(false)
     }
     if (selectedTime) {
-      const newTime = roundToNearestHalfHour(new Date(selectedTime));
+      const newTime = roundToNearestHalfHour(selectedTime);
 
       // Validate: End time must be at least 30 minutes after start time
       const minValidEndTime = new Date(startTime.getTime() + 30 * 60 * 1000);
@@ -137,38 +154,80 @@ const CreateMatch = () => {
     }
   }
 
-  const handleCreateMatch = () => {
+  const validateMatch = () => {
     if (!location) {
-      Alert.alert(
-        'Location Required',
-        'Please select a location for the match.',
-        [{ text: 'OK' }]
-      )
-      return
+      Alert.alert('Location Required', 'Please select a location for the match.')
+      return false
     }
 
     if (matchDate < new Date()) {
-      Alert.alert(
-        'Invalid Date',
-        'Please select a future date for the match.',
-        [{ text: 'OK' }]
-      )
-      return
+      Alert.alert('Invalid Date', 'Please select a future date for the match.')
+      return false
     }
 
-    // TODO: Implement Firebase match creation
-    console.log('Creating match:', {
-      matchDate,
-      startTime,
-      endTime,
-      location,
-      locationCoords,
-      skillLevel,
-      playersNeeded,
-      courtType,
-      notes
-    })
-    router.back()
+    if (endTime <= startTime) {
+      Alert.alert('Invalid Time', 'End time must be after start time.')
+      return false
+    }
+
+    if (matchFee && isNaN(parseFloat(matchFee))) {
+      Alert.alert('Invalid Fee', 'Please enter a valid number for the match fee.')
+      return false
+    }
+
+    // Validate players needed based on match type
+    const maxPlayers = matchType === 'singles' ? 2 : 4
+    if (playersNeeded > maxPlayers - 1) {
+      Alert.alert('Invalid Players', `Maximum ${maxPlayers - 1} players can be needed for ${matchType}.`)
+      return false
+    }
+
+    return true
+  }
+
+  const handleCreateMatch = async () => {
+    if (!validateMatch()) return
+
+    try {
+      setIsCreating(true)
+      const user = auth.currentUser
+      if (!user) {
+        Alert.alert('Error', 'You must be logged in to create a match')
+        return
+      }
+
+      const matchData = {
+        createdBy: user.uid,
+        matchDate: matchDate.toISOString(),
+        startTime: startTime.toISOString(),
+        endTime: endTime.toISOString(),
+        location,
+        locationCoords,
+        skillLevel,
+        playersNeeded,
+        courtType,
+        notes,
+        matchType,
+        matchVisibility,
+        matchFee: matchFee ? parseFloat(matchFee) : 0,
+        equipment,
+        status: 'open',
+        createdAt: new Date().toISOString(),
+        participants: [user.uid]
+      }
+
+      await addDoc(collection(db, 'matches'), matchData)
+      Alert.alert(
+        'Success',
+        'Match created successfully!',
+        [{ text: 'OK', onPress: () => router.back() }]
+      )
+    } catch (error) {
+      console.error('Error creating match:', error)
+      Alert.alert('Error', 'Failed to create match. Please try again.')
+    } finally {
+      setIsCreating(false)
+    }
   }
 
   const formatDate = (date) => {
@@ -191,17 +250,14 @@ const CreateMatch = () => {
     { key: 'datetime', render: () => (
       <ThemedView style={styles.section}>
         <ThemedText style={styles.label}>Date & Time</ThemedText>
-        <ThemedView style={styles.dateTimeContainer}>
-          <TouchableOpacity 
-            style={styles.dateTimeButton}
-            onPress={() => setShowDatePicker(true)}
-          >
-            <Ionicons name="calendar" size={24} color="#007AFF" />
-            <ThemedText>{formatDate(matchDate)}</ThemedText>
-          </TouchableOpacity>
-        </ThemedView>
-        <ThemedView style={styles.buttonsSpacing} />
-        <ThemedView style={styles.dateTimeContainer}>
+        <TouchableOpacity 
+          style={[styles.dateTimeButton, { marginBottom: 8 }]}
+          onPress={() => setShowDatePicker(true)}
+        >
+          <Ionicons name="calendar" size={24} color="#007AFF" />
+          <ThemedText>{formatDate(matchDate)}</ThemedText>
+        </TouchableOpacity>
+        <View style={styles.dateTimeContainer}>
           <TouchableOpacity 
             style={styles.dateTimeButton}
             onPress={() => setShowStartTimePicker(true)}
@@ -216,6 +272,34 @@ const CreateMatch = () => {
             <Ionicons name="hourglass" size={24} color="#007AFF" />
             <ThemedText>{formatTime(endTime)}</ThemedText>
           </TouchableOpacity>
+        </View>
+      </ThemedView>
+    )},
+    { key: 'matchType', render: () => (
+      <ThemedView style={styles.section}>
+        <ThemedText style={styles.label}>Match Type</ThemedText>
+        <ThemedView style={styles.buttonContainer}>
+          {['singles', 'doubles'].map((type) => (
+            <TouchableOpacity
+              key={type}
+              style={[
+                styles.optionButton,
+                matchType === type && styles.optionButtonActive
+              ]}
+              onPress={() => {
+                setMatchType(type)
+                // Reset players needed when switching match type
+                setPlayersNeeded(1)
+              }}
+            >
+              <ThemedText style={[
+                styles.optionButtonText,
+                matchType === type && styles.optionButtonTextActive
+              ]}>
+                {type.charAt(0).toUpperCase() + type.slice(1)}
+              </ThemedText>
+            </TouchableOpacity>
+          ))}
         </ThemedView>
       </ThemedView>
     )},
@@ -288,6 +372,78 @@ const CreateMatch = () => {
         </ThemedView>
       </ThemedView>
     )},
+    { key: 'visibility', render: () => (
+      <ThemedView style={styles.section}>
+        <ThemedText style={styles.label}>Match Visibility</ThemedText>
+        <ThemedView style={styles.buttonContainer}>
+          {['public', 'private'].map((type) => (
+            <TouchableOpacity
+              key={type}
+              style={[
+                styles.optionButton,
+                matchVisibility === type && styles.optionButtonActive
+              ]}
+              onPress={() => setMatchVisibility(type)}
+            >
+              <ThemedText style={[
+                styles.optionButtonText,
+                matchVisibility === type && styles.optionButtonTextActive
+              ]}>
+                {type.charAt(0).toUpperCase() + type.slice(1)}
+              </ThemedText>
+            </TouchableOpacity>
+          ))}
+        </ThemedView>
+      </ThemedView>
+    )},
+    { key: 'fee', render: () => (
+      <ThemedView style={styles.section}>
+        <ThemedText style={styles.label}>Match Fee (SGD)</ThemedText>
+        <TextInput
+          style={styles.feeInput}
+          placeholder="0.00"
+          placeholderTextColor="#999"
+          keyboardType="decimal-pad"
+          value={matchFee}
+          onChangeText={setMatchFee}
+        />
+      </ThemedView>
+    )},
+    { key: 'equipment', render: () => (
+      <ThemedView style={styles.section}>
+        <ThemedText style={styles.label}>Equipment Provided</ThemedText>
+        <ThemedView style={styles.equipmentContainer}>
+          <TouchableOpacity
+            style={[
+              styles.equipmentButton,
+              equipment.balls && styles.equipmentButtonActive
+            ]}
+            onPress={() => setEquipment(prev => ({ ...prev, balls: !prev.balls }))}
+          >
+            <Ionicons 
+              name={equipment.balls ? "checkmark-circle" : "ellipse-outline"} 
+              size={24} 
+              color={equipment.balls ? "#007AFF" : "#666"} 
+            />
+            <ThemedText style={styles.equipmentText}>Tennis Balls</ThemedText>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.equipmentButton,
+              equipment.rackets && styles.equipmentButtonActive
+            ]}
+            onPress={() => setEquipment(prev => ({ ...prev, rackets: !prev.rackets }))}
+          >
+            <Ionicons 
+              name={equipment.rackets ? "checkmark-circle" : "ellipse-outline"} 
+              size={24} 
+              color={equipment.rackets ? "#007AFF" : "#666"} 
+            />
+            <ThemedText style={styles.equipmentText}>Spare Rackets</ThemedText>
+          </TouchableOpacity>
+        </ThemedView>
+      </ThemedView>
+    )},
     { key: 'notes', render: () => (
       <ThemedView style={styles.section}>
         <ThemedText style={styles.label}>Additional Notes</ThemedText>
@@ -304,25 +460,27 @@ const CreateMatch = () => {
     )},
     { key: 'create', render: () => (
       <TouchableOpacity 
-        style={styles.createButton}
+        style={[styles.createButton, isCreating && styles.createButtonDisabled]}
         onPress={handleCreateMatch}
+        disabled={isCreating}
       >
-        <ThemedText style={styles.createButtonText}>Create Match</ThemedText>
+        {isCreating ? (
+          <ActivityIndicator color="white" />
+        ) : (
+          <ThemedText style={styles.createButtonText}>Create Match</ThemedText>
+        )}
       </TouchableOpacity>
     )},
   ];
 
   return (
     <ThemedView style={styles.container}>
-      <ThemedView style={styles.header}>
-        <ThemedText style={styles.title}>Create New Match</ThemedText>
-      </ThemedView>
       <FlatList
         data={formSections}
         keyExtractor={item => item.key}
         renderItem={({ item }) => item.render()}
         ListHeaderComponent={
-          <ThemedView style={styles.section}>
+          <ThemedView style={[styles.section, styles.firstSection]}>
             <ThemedText style={styles.label}>Location</ThemedText>
             <TouchableOpacity
               style={styles.locationInput}
@@ -331,6 +489,22 @@ const CreateMatch = () => {
               <ThemedText style={{ color: location ? '#201e2b' : '#999' }}>
                 {location || 'Select a location...'}
               </ThemedText>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.currentLocationButton}
+              onPress={getCurrentLocation}
+              disabled={isLoadingLocation}
+            >
+              {isLoadingLocation ? (
+                <ActivityIndicator size="small" color="#007AFF" />
+              ) : (
+                <>
+                  <Ionicons name="location" size={20} color="#007AFF" />
+                  <ThemedText style={styles.currentLocationText}>
+                    Use Current Location
+                  </ThemedText>
+                </>
+              )}
             </TouchableOpacity>
             <Modal
               visible={showLocationModal}
@@ -425,7 +599,7 @@ const CreateMatch = () => {
             <DateTimePicker
               value={startTime}
               mode="time"
-              display="spinner" // Use spinner for modal display on iOS
+              display={Platform.OS === 'ios' ? 'spinner' : undefined}
               onChange={handleStartTimeChange}
               minuteInterval={30} // Allow only 30-minute intervals
             />
@@ -448,7 +622,7 @@ const CreateMatch = () => {
             <DateTimePicker
               value={endTime}
               mode="time"
-              display="spinner" // Use spinner for modal display on iOS
+              display={Platform.OS === 'ios' ? 'spinner' : undefined}
               onChange={handleEndTimeChange}
               minuteInterval={30} // Allow only 30-minute intervals
             />
@@ -467,62 +641,99 @@ export default CreateMatch
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#E0F2FE',
   },
   header: {
     padding: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    alignItems: 'center',
+    backgroundColor: 'transparent',
   },
   title: {
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: 'bold',
+    color: '#222',
+    letterSpacing: 1,
+    textAlign: 'center',
+    marginBottom: 4,
   },
   section: {
     marginBottom: 20,
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    padding: 0,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    shadowColor: 'transparent',
+  },
+  firstSection: {
+    marginTop: 18,
   },
   label: {
     fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 10,
+    alignSelf: 'flex-start',
   },
   dateTimeContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 10,
+    padding: 0,
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    marginTop: 8,
   },
   dateTimeButton: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    padding: 15,
-    backgroundColor: '#f5f5f5',
-    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    backgroundColor: '#F8FDFF',
+    borderRadius: 24,
+    marginHorizontal: 2,
+    borderWidth: 0,
+    minWidth: 120,
+    justifyContent: 'center',
+    marginBottom: 0,
   },
   locationInput: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     padding: 15,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F8FDFF',
     borderRadius: 10,
+    marginBottom: 10,
   },
   skillLevelContainer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
+    marginBottom: 10,
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    padding: 0,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    shadowColor: 'transparent',
   },
   skillLevelButton: {
     flex: 1,
+    minWidth: 110,
     padding: 15,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F8FDFF',
     borderRadius: 10,
     alignItems: 'center',
+    marginBottom: 0,
   },
   skillLevelButtonActive: {
     backgroundColor: '#007AFF',
   },
   skillLevelText: {
     fontWeight: 'bold',
+    fontSize: 12,
   },
   skillLevelTextActive: {
     color: 'white',
@@ -532,10 +743,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 20,
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    padding: 0,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    shadowColor: 'transparent',
   },
   playersButton: {
     padding: 10,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F8FDFF',
     borderRadius: 10,
   },
   playersCount: {
@@ -545,11 +762,17 @@ const styles = StyleSheet.create({
   courtTypeContainer: {
     flexDirection: 'row',
     gap: 10,
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    padding: 0,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    shadowColor: 'transparent',
   },
   courtTypeButton: {
     flex: 1,
     padding: 15,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F8FDFF',
     borderRadius: 10,
     alignItems: 'center',
   },
@@ -564,7 +787,7 @@ const styles = StyleSheet.create({
   },
   notesInput: {
     padding: 15,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F8FDFF',
     borderRadius: 10,
     minHeight: 100,
     textAlignVertical: 'top',
@@ -594,8 +817,10 @@ const styles = StyleSheet.create({
     margin: 20,
     backgroundColor: 'white',
     borderRadius: 20,
-    padding: 35,
+    padding: 24, // slightly reduced padding for compactness
     alignItems: 'center',
+    width: 320, // set fixed width for modal
+    maxWidth: '90%', // ensure it doesn't overflow on small screens
     shadowColor: '#000',
     shadowOffset: {
       width: 0,
@@ -619,5 +844,66 @@ const styles = StyleSheet.create({
   },
   buttonsSpacing: {
     height: 10,
+  },
+  buttonContainer: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 10,
+  },
+  optionButton: {
+    flex: 1,
+    padding: 15,
+    backgroundColor: '#F8FDFF',
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  optionButtonActive: {
+    backgroundColor: '#007AFF',
+  },
+  optionButtonText: {
+    fontWeight: 'bold',
+  },
+  optionButtonTextActive: {
+    color: 'white',
+  },
+  feeInput: {
+    padding: 15,
+    backgroundColor: '#F8FDFF',
+    borderRadius: 10,
+    fontSize: 16,
+  },
+  equipmentContainer: {
+    gap: 10,
+  },
+  equipmentButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 15,
+    backgroundColor: '#F8FDFF',
+    borderRadius: 10,
+  },
+  equipmentButtonActive: {
+    backgroundColor: '#F0F9FF',
+  },
+  equipmentText: {
+    fontSize: 16,
+  },
+  currentLocationButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 8,
+    padding: 12,
+    backgroundColor: '#F0F9FF',
+    borderRadius: 10,
+  },
+  currentLocationText: {
+    color: '#007AFF',
+    fontWeight: '500',
+  },
+  createButtonDisabled: {
+    opacity: 0.7,
   },
 }) 

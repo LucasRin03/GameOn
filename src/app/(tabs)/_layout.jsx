@@ -32,10 +32,11 @@ export default function TabsLayout() {
           </TouchableOpacity>
         ),
         tabBarStyle: {
-          backgroundColor: themeColors.background,
+          backgroundColor: '#fff',
           borderTopWidth: 1,
           borderTopColor: "#e0e0e0",
           height: 70,
+          paddingTop: 6,
         },
         tabBarShowLabel: false, // ✅ icons only
         tabBarActiveTintColor: "#007AFF",
