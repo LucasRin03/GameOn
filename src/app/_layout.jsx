@@ -1,5 +1,5 @@
 import { Stack, useRouter } from "expo-router";
-import { StyleSheet, TouchableOpacity } from "react-native";
+import { StyleSheet, TouchableOpacity, Image } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
@@ -9,6 +9,23 @@ import 'react-native-get-random-values';
 import { ThemeProvider, useTheme } from "../contexts/ThemeContext";
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from "../constants/Colors";
+import { UserProvider, useUser } from "../contexts/UserContext";
+
+const ProfileButton = ({ profilePhotoUrl, themeColors, onPress }) => (
+  <TouchableOpacity
+    onPress={onPress}
+    style={{ marginRight: 16 }}
+  >
+    {profilePhotoUrl ? (
+      <Image
+        source={{ uri: profilePhotoUrl }}
+        style={{ width: 28, height: 28, borderRadius: 14 }}
+      />
+    ) : (
+      <Ionicons name="person-circle-outline" size={28} color={themeColors.title} />
+    )}
+  </TouchableOpacity>
+);
 
 const AppLayout = () => {
   const { theme } = useTheme();
@@ -16,6 +33,9 @@ const AppLayout = () => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const themeColors = Colors[theme] ?? Colors.light;
+
+  const { userData } = useUser();
+  const profilePhotoUrl = userData?.profilePhoto;
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -85,47 +105,41 @@ const AppLayout = () => {
     }
   }, [user, loading, router.pathname]);
 
-  if (loading) {
-    return null;
-  }
+  if (loading) return null;
 
   return (
     <>
       <StatusBar style={theme === "dark" ? "light" : "dark"} />
       <Stack
         screenOptions={{
-          headerStyle: {
-            backgroundColor: themeColors.background,
+          headerStyle: { 
+            backgroundColor: themeColors.navBackground 
           },
-          headerTintColor: themeColors.text,
-          headerTitleStyle: {
-            color: themeColors.text,
+          headerTintColor: themeColors.title,
+          headerTitleStyle: { 
+            fontWeight: 'bold',
+            color: themeColors.title,
           },
           headerRight: () => (
-            <TouchableOpacity
+            <ProfileButton
+              profilePhotoUrl={profilePhotoUrl}
+              themeColors={themeColors}
               onPress={() => router.push('/settings')}
-              style={{ marginRight: 15 }}
-            >
-              <Ionicons
-                name="settings-outline"
-                size={24}
-                color={themeColors.text}
-              />
-            </TouchableOpacity>
+            />
           ),
         }}
       >
         <Stack.Screen
           name="(tabs)"
           options={{
-            headerShown: false, 
+            headerShown: false,
           }}
         />
         <Stack.Screen
           name="create-match"
           options={{
             title: "Create Match",
-            headerBackTitle: "Home" 
+            headerBackTitle: "Home",
           }}
         />
         <Stack.Screen
@@ -139,7 +153,7 @@ const AppLayout = () => {
           name="search"
           options={{
             title: "Search Results",
-            headerBackTitle: "Find"
+            headerBackTitle: "Find",
           }}
         />
         <Stack.Screen
@@ -158,17 +172,17 @@ const AppLayout = () => {
         />
         <Stack.Screen
           name="settings"
-          options={({ route }) => ({
+          options={{
             title: "Settings",
-            headerBackTitle: route.params?.backTitle ?? "Back",
+            headerBackTitle: "Back",
             headerRight: () => null,
-          })}
+          }}
         />
         <Stack.Screen
           name="edit-profile"
           options={{
             title: "Edit Profile",
-            headerBackTitle: "Settings"
+            headerBackTitle: "Settings",
           }}
         />
       </Stack>
@@ -179,7 +193,9 @@ const AppLayout = () => {
 const RootLayout = () => {
   return (
     <ThemeProvider>
-      <AppLayout />
+      <UserProvider>
+        <AppLayout />
+      </UserProvider>
     </ThemeProvider>
   );
 };

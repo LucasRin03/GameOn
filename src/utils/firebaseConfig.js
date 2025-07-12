@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp } from "firebase/app";
 import { initializeAuth, getReactNativePersistence } from 'firebase/auth';
 import ReactNativeAsyncStorage from '@react-native-async-storage/async-storage';
 import { getFirestore } from "firebase/firestore";
+import { getStorage } from "firebase/storage";
 import { getAnalytics, isSupported } from "firebase/analytics";
 import { 
     FIREBASE_API_KEY,
@@ -62,4 +63,13 @@ if (isSupported()) {
   }
 }
 
-export { auth, db, analytics };
+// Initialize Storage
+let storage;
+try {
+  storage = getStorage(app);
+} catch (error) {
+  console.error("Storage initialization error:", error);
+  throw error;
+}
+
+export { auth, db, analytics, storage };
