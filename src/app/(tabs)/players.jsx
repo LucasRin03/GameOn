@@ -1,4 +1,11 @@
-import { View, TextInput, TouchableOpacity, FlatList, StyleSheet, Modal, SafeAreaView } from "react-native";
+import {
+  View,
+  TextInput,
+  TouchableOpacity,
+  FlatList,
+  StyleSheet,
+  Modal,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useState, useEffect } from "react";
 import PlayerCard from "../../components/PlayerCard";
@@ -24,10 +31,8 @@ const Players = () => {
   const [selectedSkills, setSelectedSkills] = useState([]);
   const [radius, setRadius] = useState(10);
   const [gender, setGender] = useState("All");
-  const [minAge, setMinAge] = useState(18);
   const [maxAge, setMaxAge] = useState(60);
   const [sortOption, setSortOption] = useState("Recommended");
-  const [hasNewMessages] = useState(false);
 
   const router = useRouter();
 
@@ -69,7 +74,7 @@ const Players = () => {
       selectedSkills.length === 0 || selectedSkills.includes(player.skill);
     const distanceMatch = distanceValue <= radius;
     const genderMatch = gender === "All" || player.gender === gender;
-    const ageMatch = player.age >= 18 && player.age <= maxAge;
+    const ageMatch = player.age <= maxAge;
     return (
       skillMatch &&
       distanceMatch &&
@@ -127,7 +132,20 @@ const Players = () => {
         <FlatList
           data={filtered}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <PlayerCard user={item} />}
+          renderItem={({ item }) => (
+            <PlayerCard
+              user={item}
+              onMessagePress={(user) =>
+                router.push({
+                  pathname: `/chat/${user.id}`,
+                  params: {
+                    name: user.name,
+                    profilePic: user.profilePic,
+                  },
+                })
+              }
+            />
+          )}
         />
 
         {/* Filter Modal */}
@@ -171,7 +189,9 @@ const Players = () => {
                 ))}
               </View>
 
-              <ThemedText style={[styles.label, { color: textColor }]}>RADIUS IN KM: {radius}</ThemedText>
+              <ThemedText style={[styles.label, { color: textColor }]}>
+                RADIUS IN KM: {radius}
+              </ThemedText>
               <Slider
                 minimumValue={1}
                 maximumValue={100}
@@ -183,7 +203,9 @@ const Players = () => {
                 thumbTintColor="#007AFF"
               />
 
-              <ThemedText style={[styles.label, { color: textColor }]}>AGE RANGE: 18 - {maxAge}</ThemedText>
+              <ThemedText style={[styles.label, { color: textColor }]}>
+                AGE RANGE: 18 - {maxAge}
+              </ThemedText>
               <Slider
                 minimumValue={18}
                 maximumValue={70}
@@ -331,14 +353,5 @@ const styles = StyleSheet.create({
   sortButtonTextSelected: {
     color: "#fff",
     fontWeight: "bold",
-  },
-  notificationBadge: {
-    position: 'absolute',
-    top: 5,
-    right: 30,
-    backgroundColor: 'red',
-    borderRadius: 5,
-    width: 10,
-    height: 10,
   },
 });

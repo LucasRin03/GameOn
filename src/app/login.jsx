@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, TextInput, Button, Alert } from 'react-native';
+import { StyleSheet, View, TextInput, Button, Alert, useColorScheme } from 'react-native';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { auth } from '../utils/firebaseConfig'; // Import auth instance
+import { auth } from '../utils/firebaseConfig';
 import ThemedText from '../components/ThemedText';
 import ThemedView from '../components/ThemedView';
 import Spacer from '../components/Spacer';
-import { Link } from 'expo-router';
-import { router } from 'expo-router';
+import { Link, router } from 'expo-router';
 
 const LoginScreen = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const colorScheme = useColorScheme();
+
+  const inputTextColor = colorScheme === 'dark' ? '#fff' : '#000';
+  const inputBgColor = colorScheme === 'dark' ? '#1c1b29' : '#fff';
 
   const handleLogin = async () => {
     try {
@@ -27,7 +30,7 @@ const LoginScreen = () => {
       <ThemedText style={styles.title}>Login</ThemedText>
       <Spacer height={20} />
       <TextInput
-        style={styles.input}
+        style={[styles.input, { color: inputTextColor, backgroundColor: inputBgColor }]}
         placeholder="Email"
         placeholderTextColor="#888"
         keyboardType="email-address"
@@ -37,7 +40,7 @@ const LoginScreen = () => {
       />
       <Spacer height={10} />
       <TextInput
-        style={styles.input}
+        style={[styles.input, { color: inputTextColor, backgroundColor: inputBgColor }]}
         placeholder="Password"
         placeholderTextColor="#888"
         secureTextEntry
@@ -48,7 +51,10 @@ const LoginScreen = () => {
       <Button title="Login" onPress={handleLogin} />
       <Spacer height={10} />
       <ThemedText style={styles.accountText}>
-        Don't have an account? <Link href="/register" style={styles.linkText}><ThemedText style={styles.linkText}>Register here</ThemedText></Link>
+        Don't have an account?{' '}
+        <Link href="/register" style={styles.linkText}>
+          <ThemedText style={styles.linkText}>Register here</ThemedText>
+        </Link>
       </ThemedText>
     </ThemedView>
   );
@@ -73,17 +79,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#ccc',
     borderRadius: 5,
-    color: '#000', // Ensures text is visible in light mode
-  },
-  link: {
-    marginTop: 10,
-    // This style is now applied to the Link component itself, not the text
   },
   linkText: {
-    color: '#007bff', // Standard link color
+    color: '#007bff',
     textDecorationLine: 'underline',
   },
   accountText: {
     marginTop: 10,
   },
-}); 
+});

@@ -1,20 +1,27 @@
-import { View, Image, TouchableOpacity, StyleSheet } from "react-native"
-import { Ionicons } from "@expo/vector-icons"
-import ThemedText from "./ThemedText"
+import { View, Image, TouchableOpacity, StyleSheet } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import ThemedText from "./ThemedText";
 
-export default function PlayerCard({ user }) {
+export default function PlayerCard({ user, onMessagePress, style }) {
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, style]}>
       <Image source={{ uri: user.profilePic }} style={styles.image} />
       <View style={styles.info}>
         <ThemedText style={styles.name}>{user.name}</ThemedText>
-        <ThemedText>{user.distance} away</ThemedText>
+        {user.distance ? (
+          <ThemedText>{user.distance} away</ThemedText>
+        ) : user.lastMessage ? (
+          <ThemedText numberOfLines={1}>{user.lastMessage}</ThemedText>
+        ) : null}
       </View>
-      <TouchableOpacity style={styles.chatButton}>
+      <TouchableOpacity
+        style={styles.chatButton}
+        onPress={() => onMessagePress(user)}
+      >
         <Ionicons name="chatbubble-outline" size={20} color="#007AFF" />
       </TouchableOpacity>
     </View>
-  )
+  );
 }
 
 const styles = StyleSheet.create({
@@ -28,15 +35,19 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   image: {
-    width: 50, height: 50, borderRadius: 25, marginRight: 12
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    marginRight: 12,
   },
   info: {
-    flex: 1
+    flex: 1,
   },
   name: {
-    fontWeight: "bold", fontSize: 16
+    fontWeight: "bold",
+    fontSize: 16,
   },
   chatButton: {
-    padding: 6
-  }
-})
+    padding: 6,
+  },
+});
