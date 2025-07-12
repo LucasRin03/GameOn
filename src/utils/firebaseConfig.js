@@ -39,4 +39,14 @@ if (isSupported()) {
   }
 }
 
-export { app, auth, db, storage, analytics };
+// Initialize Storage
+let storage;
+try {
+  storage = getStorage(app);
+} catch (error) {
+  console.error("Storage initialization error:", error);
+  throw error;
+}
+
+export { auth, db, analytics, storage };
+

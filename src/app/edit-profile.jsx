@@ -293,7 +293,7 @@ const styles = StyleSheet.create({
     borderColor: '#007AFF',
   },
   optionText: {
-    fontSize: 14,
+    fontSize: 12,
     color: '#333',
   },
   optionTextActive: {
