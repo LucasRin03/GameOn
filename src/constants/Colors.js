@@ -16,8 +16,8 @@ export const Colors = {
     light: {
       text: "#625f72",
       title: "#201e2b",
-      background: "#e0dfe8",
-      navBackground: "#e8e7ef",
+      background: "#F8FDFF",
+      navBackground: "#F8FDFF",
       iconColor: "#686477",
       iconColorFocused: "#201e2b",
       uiBackground: "#d6d5e1",

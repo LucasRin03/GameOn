@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, TextInput, Button, Alert, useColorScheme } from 'react-native';
+import { StyleSheet, View, TextInput, Button, Alert, SafeAreaView } from 'react-native';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { auth } from '../utils/firebaseConfig';
+import { auth, db } from '../utils/firebaseConfig';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import ThemedText from '../components/ThemedText';
 import ThemedView from '../components/ThemedView';
 import Spacer from '../components/Spacer';
-import { Link, router } from 'expo-router';
+import { Link } from 'expo-router';
+import { router } from 'expo-router';
+import ThemedLogo from '../components/ThemedLogo';
 
 const LoginScreen = () => {
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const colorScheme = useColorScheme();
 
@@ -17,45 +20,87 @@ const LoginScreen = () => {
 
   const handleLogin = async () => {
     try {
+      if (!identifier.trim() || !password.trim()) {
+        Alert.alert('Login Failed', 'Please enter both username/email and password');
+        return;
+      }
+
+      let email = identifier;
+      
+      // If the identifier is not an email, try to find the user by username
+      if (!identifier.includes('@')) {
+        const usersRef = collection(db, 'users');
+        // Get all users with username matching case-insensitive
+        const q = query(
+          usersRef, 
+          where('username', '>=', identifier.toLowerCase()),
+          where('username', '<=', identifier.toLowerCase() + '\uf8ff')
+        );
+        const querySnapshot = await getDocs(q);
+        
+        // Find exact match ignoring case
+        const userDoc = querySnapshot.docs.find(
+          doc => doc.data().username.toLowerCase() === identifier.toLowerCase()
+        );
+        
+        if (!userDoc) {
+          Alert.alert('Login Failed', 'Username not found');
+          return;
+        }
+        
+        email = userDoc.data().email;
+      }
+
       await signInWithEmailAndPassword(auth, email, password);
-      Alert.alert("Login Successful", "You have successfully logged in!");
       router.replace("/");
     } catch (error) {
-      Alert.alert("Login Failed", error.message);
+      console.error('Login error:', error);
+      if (error.code === 'auth/invalid-credential' || error.code === 'auth/invalid-email') {
+        Alert.alert('Login Failed', 'Invalid username/email or password');
+      } else {
+        Alert.alert('Login Failed', 'An error occurred. Please try again.');
+      }
     }
   };
 
   return (
     <ThemedView style={styles.container}>
-      <ThemedText style={styles.title}>Login</ThemedText>
-      <Spacer height={20} />
-      <TextInput
-        style={[styles.input, { color: inputTextColor, backgroundColor: inputBgColor }]}
-        placeholder="Email"
-        placeholderTextColor="#888"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        value={email}
-        onChangeText={setEmail}
-      />
-      <Spacer height={10} />
-      <TextInput
-        style={[styles.input, { color: inputTextColor, backgroundColor: inputBgColor }]}
-        placeholder="Password"
-        placeholderTextColor="#888"
-        secureTextEntry
-        value={password}
-        onChangeText={setPassword}
-      />
-      <Spacer height={20} />
-      <Button title="Login" onPress={handleLogin} />
-      <Spacer height={10} />
-      <ThemedText style={styles.accountText}>
-        Don't have an account?{' '}
-        <Link href="/register" style={styles.linkText}>
-          <ThemedText style={styles.linkText}>Register here</ThemedText>
-        </Link>
-      </ThemedText>
+      <SafeAreaView style={styles.safeArea}>
+        <ThemedLogo style={styles.logo} />
+        <ThemedText style={styles.tagline}>Find Your Next Match</ThemedText>
+      </SafeAreaView>
+      <View style={styles.card}>
+        <View style={{ alignItems: 'center', marginBottom: 8 }}>
+          <ThemedText style={styles.title}>Let's Play</ThemedText>
+          <View style={styles.titleUnderline} />
+        </View>
+        <Spacer height={20} />
+        <TextInput
+          style={styles.input}
+          placeholder="Email or Username"
+          placeholderTextColor="#888"
+          autoCapitalize="none"
+          value={identifier}
+          onChangeText={setIdentifier}
+        />
+        <Spacer height={10} />
+        <TextInput
+          style={styles.input}
+          placeholder="Password"
+          placeholderTextColor="#888"
+          secureTextEntry
+          value={password}
+          onChangeText={setPassword}
+        />
+        <Spacer height={20} />
+        <View style={styles.buttonWrapper}>
+          <Button title="Login" onPress={handleLogin} color="#007AFF" />
+        </View>
+        <Spacer height={10} />
+        <ThemedText style={styles.accountText}>
+          Don't have an account? <Link href="/register" style={styles.linkText}><ThemedText style={styles.linkText}>Register here</ThemedText></Link>
+        </ThemedText>
+      </View>
     </ThemedView>
   );
 };
@@ -68,23 +113,92 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
+    backgroundColor: '#E0F2FE',
+  },
+  card: {
+    width: '100%',
+    maxWidth: 400,
+    backgroundColor: '#F8FDFF',
+    borderRadius: 16,
+    padding: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 4,
+    alignItems: 'center',
   },
   title: {
-    fontSize: 24,
+    fontSize: 32,
     fontWeight: 'bold',
+    color: '#222',
+    marginBottom: 8,
+    textAlign: 'center',
+    letterSpacing: 1,
+    textShadowColor: '#b3d1ff',
+    textShadowOffset: { width: 0, height: 3 },
+    textShadowRadius: 8,
+    elevation: 4,
+  },
+  titleUnderline: {
+    height: 4,
+    width: 60,
+    backgroundColor: '#007AFF',
+    borderRadius: 2,
+    marginTop: -4,
+    marginBottom: 8,
   },
   input: {
-    width: '90%',
-    padding: 10,
+    width: '100%',
+    padding: 14,
     borderWidth: 1,
-    borderColor: '#ccc',
-    borderRadius: 5,
+    borderColor: '#e0e0e0',
+    borderRadius: 8,
+    backgroundColor: '#f9f9f9',
+    color: '#222',
+    fontSize: 16,
+    marginBottom: 0,
+  },
+  buttonWrapper: {
+    width: '100%',
+    borderRadius: 8,
+    overflow: 'hidden',
   },
   linkText: {
-    color: '#007bff',
+    color: '#007AFF',
     textDecorationLine: 'underline',
+    fontWeight: 'bold',
   },
   accountText: {
-    marginTop: 10,
+    marginTop: 16,
+    fontSize: 15,
+    color: '#444',
+    textAlign: 'center',
+  },
+  safeArea: {
+    alignItems: 'center',
+    width: '100%',
+    marginBottom: 20,
+  },
+  logo: {
+    width: 300,
+    height: 300,
+    resizeMode: 'contain',
+    marginBottom: -20,
+    marginTop: -20,
+  },
+  tagline: {
+    fontSize: 24,
+    color: '#222',
+    fontWeight: '600',
+    marginBottom: 8,
+    marginTop: 0,
+    letterSpacing: 1,
+    textShadowColor: '#aaa',
+    textShadowOffset: { width: 2, height: 3 },
+    textShadowRadius: 6,
+    elevation: 3,
+    textAlign: 'center',
+    position: 'relative',
   },
 });

@@ -107,25 +107,25 @@ const Players = () => {
   const filtered = sortPlayers(players.filter(applyFilters));
 
   return (
-    <ThemedView style={{ flex: 1 }}>
+    <ThemedView style={{ flex: 1, backgroundColor: '#E0F2FE' }}>
       <View style={styles.container}>
         <View style={styles.header}>
-          <ThemedText style={styles.title}>Players</ThemedText>
+          <ThemedText style={styles.title}>Find Players Near You</ThemedText>
         </View>
 
         <View style={styles.controls}>
           <TextInput
-            style={[styles.search, { backgroundColor: inputColor, color: textColor }]}
+            style={styles.search}
             placeholder="Search players"
-            placeholderTextColor={isDark ? "#aaa" : "#666"}
+            placeholderTextColor="#666"
             value={search}
             onChangeText={setSearch}
           />
-          <TouchableOpacity onPress={() => setFilterVisible(true)}>
-            <Ionicons name="funnel-outline" size={24} color={textColor} />
+          <TouchableOpacity onPress={() => setFilterVisible(true)} style={styles.iconButton}>
+            <Ionicons name="funnel-outline" size={24} color="#007AFF" />
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => setSortVisible(true)}>
-            <Ionicons name="swap-vertical-outline" size={24} color={textColor} />
+          <TouchableOpacity onPress={() => setSortVisible(true)} style={styles.iconButton}>
+            <Ionicons name="swap-vertical-outline" size={24} color="#007AFF" />
           </TouchableOpacity>
         </View>
 
@@ -151,7 +151,7 @@ const Players = () => {
         {/* Filter Modal */}
         <Modal visible={filterVisible} animationType="slide" transparent>
           <View style={styles.modalOverlay}>
-            <View style={[styles.modalContent, { backgroundColor: cardColor }]}>
+            <View style={styles.modalCard}>
               <ThemedText style={[styles.filterTitle, { color: textColor }]}>Filter by</ThemedText>
 
               <ThemedText style={[styles.label, { color: textColor }]}>PLAYER LEVEL</ThemedText>
@@ -232,7 +232,7 @@ const Players = () => {
         {/* Sort Modal */}
         <Modal visible={sortVisible} animationType="slide" transparent>
           <View style={styles.modalOverlay}>
-            <View style={[styles.sortContent, { backgroundColor: cardColor }]}>
+            <View style={styles.modalCard}>
               <ThemedText style={[styles.filterTitle, { color: textColor }]}>Sort by</ThemedText>
               {["Recommended", "Skill", "Age", "Distance"].map((option) => (
                 <TouchableOpacity
@@ -274,7 +274,7 @@ const Players = () => {
 export default Players;
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16 },
+  container: { flex: 1, padding: 16, backgroundColor: 'transparent' },
   header: { marginBottom: 12 },
   title: { fontSize: 24, fontWeight: "bold" },
   controls: {
@@ -287,22 +287,33 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 8,
     borderRadius: 8,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#e3e8ee',
+    fontSize: 15,
+  },
+  iconButton: {
+    padding: 4,
+    borderRadius: 8,
   },
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.4)",
     justifyContent: "flex-end",
   },
-  modalContent: {
-    padding: 20,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-  },
-  sortContent: {
+  modalCard: {
+    backgroundColor: '#F8FDFF',
     padding: 20,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     minHeight: 300,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.10,
+    shadowRadius: 16,
+    elevation: 8,
+    borderWidth: 1,
+    borderColor: '#e3e8ee',
   },
   filterTitle: {
     fontSize: 18,
@@ -312,6 +323,7 @@ const styles = StyleSheet.create({
   label: {
     marginTop: 16,
     fontWeight: "bold",
+    alignSelf: 'flex-start',
   },
   levelContainer: {
     flexDirection: "row",
