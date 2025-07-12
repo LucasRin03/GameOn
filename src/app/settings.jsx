@@ -2,10 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { StyleSheet, ScrollView, TouchableOpacity, Alert, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { doc, updateDoc, getDoc } from 'firebase/firestore';
+import { Image as ExpoImage } from 'expo-image';
 import { signOut } from 'firebase/auth';
-import { auth, db } from '../utils/firebaseConfig';
-import { doc, getDoc } from 'firebase/firestore';
+
+import { auth, db, storage } from '../utils/firebaseConfig';
 import { useTheme } from '../contexts/ThemeContext';
+import { useUser } from '../contexts/UserContext';
 
 import ThemedView from "../components/ThemedView";
 import ThemedText from "../components/ThemedText";
@@ -14,6 +19,8 @@ import Spacer from "../components/Spacer";
 const Settings = () => {
   const router = useRouter();
   const { themePreference, setThemePreference } = useTheme();
+  const { userData, setUserData } = useUser();
+  const [uploading, setUploading] = useState(false);
   const [userProfile, setUserProfile] = useState(null);
 
   useEffect(() => {
@@ -38,8 +45,77 @@ const Settings = () => {
     try {
       await signOut(auth);
     } catch (error) {
-      console.error("Error during logout:", error);
-      Alert.alert('Logout Error', 'Failed to log out. Please try again.');
+      console.error("Logout failed:", error);
+      Alert.alert('Logout Error', 'Could not log out. Please try again.');
+    }
+  };
+
+  const handleSelectProfilePhoto = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert("Permission denied", "Allow photo access to update your profile image.");
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+    });
+
+    if (!result.canceled) {
+      const uri = result.assets[0].uri;
+      await uploadProfilePhoto(uri);
+    }
+  };
+
+  const uploadProfilePhoto = async (uri) => {
+    if (!auth.currentUser) {
+      console.error("No authenticated user found");
+      return;
+    }
+
+    try {
+      setUploading(true);
+      console.log("Starting upload process for:", uri);
+      
+      const response = await fetch(uri);
+      const blob = await response.blob();
+      console.log("Blob created successfully");
+
+      const imageRef = ref(storage, `profilePictures/${auth.currentUser.uid}.jpg`);
+      console.log("Storage reference created:", imageRef.fullPath);
+      
+      console.log("Attempting to upload blob...");
+      await uploadBytes(imageRef, blob);
+      console.log("Upload successful, getting download URL...");
+      
+      const downloadURL = await getDownloadURL(imageRef);
+      console.log("Download URL obtained:", downloadURL);
+
+      // Preload image to reduce delay on first load
+      await ExpoImage.prefetch(downloadURL);
+      console.log("Image prefetched successfully");
+
+      // Update Firestore and context
+      const userDocRef = doc(db, 'users', auth.currentUser.uid);
+      await updateDoc(userDocRef, { profilePhoto: downloadURL });
+      console.log("Firestore document updated");
+      
+      setUserData(prev => ({ ...prev, profilePhoto: downloadURL }));
+      await loadUserProfile(); // Reload profile data
+      console.log("Profile data reloaded");
+
+      Alert.alert("Success", "Profile photo updated!");
+    } catch (error) {
+      console.error("Upload error details:", {
+        code: error.code,
+        message: error.message,
+        fullError: error
+      });
+      Alert.alert("Upload Error", `Failed to upload profile photo: ${error.message}`);
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -57,6 +133,24 @@ const Settings = () => {
       </View>
       
       <View style={styles.profileCard}>
+        <TouchableOpacity onPress={handleSelectProfilePhoto} style={styles.profileImageContainer}>
+          {userData?.profilePhoto ? (
+            <ExpoImage
+              source={{ uri: userData.profilePhoto }}
+              style={styles.profileImage}
+              contentFit="cover"
+              transition={150}
+            />
+          ) : (
+            <View style={styles.profileImagePlaceholder}>
+              <Ionicons name="person-circle-outline" size={60} color="gray" />
+            </View>
+          )}
+          <ThemedText style={styles.uploadText}>
+            {uploading ? "Uploading..." : "Tap to change photo"}
+          </ThemedText>
+        </TouchableOpacity>
+
         <View style={styles.profileHeader}>
           <View>
             <ThemedText style={styles.username}>{userProfile?.displayName || userProfile?.username}</ThemedText>
@@ -108,39 +202,33 @@ const Settings = () => {
           <ThemedText style={styles.sectionTitle}>Appearance</ThemedText>
           <Spacer height={16} />
           <View style={styles.themeContainer}>
-            <TouchableOpacity
-              style={[
-                styles.themeButton,
-                themePreference === 'light' && styles.themeButtonActive
-              ]}
-              onPress={() => setThemePreference('light')}
-            >
-              <Ionicons name="sunny" size={24} color={themePreference === 'light' ? '#fff' : '#333'} />
-              <ThemedText style={[
-                styles.themeText,
-                themePreference === 'light' && styles.themeTextActive
-              ]}>Light</ThemedText>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.themeButton,
-                themePreference === 'dark' && styles.themeButtonActive
-              ]}
-              onPress={() => setThemePreference('dark')}
-            >
-              <Ionicons name="moon" size={24} color={themePreference === 'dark' ? '#fff' : '#333'} />
-              <ThemedText style={[
-                styles.themeText,
-                themePreference === 'dark' && styles.themeTextActive
-              ]}>Dark</ThemedText>
-            </TouchableOpacity>
+            {["light", "dark", "system"].map(mode => (
+              <TouchableOpacity
+                key={mode}
+                style={[
+                  styles.themeButton,
+                  themePreference === mode && styles.themeButtonActive
+                ]}
+                onPress={() => setThemePreference(mode)}
+              >
+                <Ionicons 
+                  name={mode === 'light' ? 'sunny' : mode === 'dark' ? 'moon' : 'settings'} 
+                  size={24} 
+                  color={themePreference === mode ? '#fff' : '#333'} 
+                />
+                <ThemedText style={[
+                  styles.themeText,
+                  themePreference === mode && styles.themeTextActive
+                ]}>
+                  {mode.charAt(0).toUpperCase() + mode.slice(1)}
+                </ThemedText>
+              </TouchableOpacity>
+            ))}
           </View>
         </View>
 
-        <TouchableOpacity
-          style={styles.logoutButton}
-          onPress={handleLogout}
-        >
+        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+          <Ionicons name="log-out-outline" size={24} color="white" />
           <ThemedText style={styles.logoutText}>Logout</ThemedText>
         </TouchableOpacity>
       </ScrollView>
@@ -195,6 +283,29 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
     borderColor: '#eee',
+  },
+  profileImageContainer: {
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  profileImage: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    marginBottom: 8,
+  },
+  profileImagePlaceholder: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: '#f5f5f5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  uploadText: {
+    fontSize: 14,
+    color: '#007AFF',
   },
   profileHeader: {
     flexDirection: 'row',
@@ -263,9 +374,12 @@ const styles = StyleSheet.create({
   },
   logoutButton: {
     backgroundColor: '#ff3b30',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     padding: 15,
     borderRadius: 10,
-    alignItems: 'center',
+    gap: 10,
     marginTop: 20,
     marginBottom: 40,
   },

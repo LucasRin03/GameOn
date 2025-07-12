@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, TextInput, Button, Alert } from 'react-native';
+import {
+  StyleSheet,
+  TextInput,
+  Button,
+  Alert,
+  Pressable,
+  Modal,
+  View,
+  Text,
+  FlatList,
+  useColorScheme,
+} from 'react-native';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { auth, db } from '../utils/firebaseConfig'; // Import db
 import { doc, setDoc } from 'firebase/firestore'; // Import Firestore functions
@@ -14,6 +25,8 @@ const RegisterScreen = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [genderModalVisible, setGenderModalVisible] = useState(false);
+  const [skillModalVisible, setSkillModalVisible] = useState(false);
 
   const validateUsername = (username) => {
     // Check length
@@ -29,7 +42,7 @@ const RegisterScreen = () => {
 
   const handleRegister = async () => {
     if (password !== confirmPassword) {
-      Alert.alert("Registration Failed", "Passwords do not match!");
+      Alert.alert('Error', 'Passwords do not match');
       return;
     }
 
@@ -98,6 +111,52 @@ const RegisterScreen = () => {
       }
     }
   };
+
+  const renderModal = (visible, setVisible, options, setValue, title) => (
+    <Modal visible={visible} animationType="slide" transparent>
+      <View style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalContent,
+            { backgroundColor: colorScheme === 'dark' ? '#1c1b29' : '#fff' },
+          ]}
+        >
+          <Text
+            style={[
+              styles.modalTitle,
+              { color: colorScheme === 'dark' ? '#fff' : '#000' },
+            ]}
+          >
+            {title}
+          </Text>
+          <FlatList
+            data={options}
+            keyExtractor={(item) => item}
+            renderItem={({ item }) => (
+              <Pressable
+                onPress={() => {
+                  setValue(item);
+                  setVisible(false);
+                }}
+              >
+                <Text
+                  style={[
+                    styles.modalOption,
+                    { color: colorScheme === 'dark' ? '#fff' : '#000' },
+                  ]}
+                >
+                  {item}
+                </Text>
+              </Pressable>
+            )}
+          />
+        </View>
+      </View>
+    </Modal>
+  );
+
+  const inputBgColor = colorScheme === 'dark' ? '#1c1b29' : '#fff';
+  const inputTextColor = colorScheme === 'dark' ? '#fff' : '#000';
 
   return (
     <ThemedView style={styles.container}>
@@ -203,6 +262,7 @@ const styles = StyleSheet.create({
     width: '100%',
     padding: 14,
     borderWidth: 1,
+
     borderColor: '#e0e0e0',
     borderRadius: 8,
     backgroundColor: '#f9f9f9',
@@ -226,4 +286,4 @@ const styles = StyleSheet.create({
     color: '#444',
     textAlign: 'center',
   },
-}); 
+});

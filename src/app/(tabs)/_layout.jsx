@@ -4,11 +4,15 @@ import { useTheme } from "../../contexts/ThemeContext";
 import { Colors } from "../../constants/Colors";
 import { TouchableOpacity } from "react-native";
 import { useRouter } from "expo-router";
+import { useUser } from "../../contexts/UserContexts";
+import { Image as ExpoImage } from 'expo-image'; 
 
 export default function TabsLayout() {
   const { theme } = useTheme();
   const themeColors = Colors[theme] ?? Colors.light;
   const router = useRouter();
+  const { userData } = useUser();
+  const profilePhoto = userData?.profilePhoto;
 
   return (
     <Tabs
@@ -24,11 +28,21 @@ export default function TabsLayout() {
             onPress={() => router.push("/settings")}
             style={{ marginRight: 16 }}
           >
-            <Ionicons
-              name="person-circle-outline"
-              size={28}
-              color={themeColors.iconColor}
-            />
+            {profilePhoto ? (
+              <ExpoImage
+                source={{ uri: profilePhoto }}
+                style={{ width: 28, height: 28, borderRadius: 14 }}
+                contentFit="cover"
+                transition={200}
+                cachePolicy="memory-disk"
+              />
+            ) : (
+              <Ionicons
+                name="person-circle-outline"
+                size={28}
+                color={themeColors.iconColor}
+              />
+            )}
           </TouchableOpacity>
         ),
         tabBarStyle: {
@@ -38,7 +52,7 @@ export default function TabsLayout() {
           height: 70,
           paddingTop: 6,
         },
-        tabBarShowLabel: false, // ✅ icons only
+        tabBarShowLabel: false,
         tabBarActiveTintColor: "#007AFF",
         tabBarInactiveTintColor: "#888",
       }}
