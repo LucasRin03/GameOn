@@ -1,4 +1,4 @@
-import { Text } from 'react-native'
+import { Text, Platform } from 'react-native'
 import { useTheme } from '../contexts/ThemeContext'
 import { Colors } from '../constants/Colors'
 
@@ -10,7 +10,10 @@ const ThemedText = ({ style, children, title = false, ...props }) => {
 
   return (
     <Text 
-      style={[{ color: textColor }, style]}
+      style={[
+        { color: textColor, fontFamily: Platform.OS === 'ios' ? 'sans-serif' : 'Roboto' },
+        style
+      ]}
       {...props}
     >
       {children}

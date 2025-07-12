@@ -150,9 +150,6 @@ const FindMatches = () => {
 
   return (
     <ThemedView style={styles.container}>
-      <ThemedView style={styles.header}>
-        <ThemedText style={styles.title}>Find Matches</ThemedText>
-      </ThemedView>
       <FlatList
         data={filterSections}
         keyExtractor={item => item.key}
@@ -201,7 +198,6 @@ const FindMatches = () => {
                     textInput: { height: 50, backgroundColor: '#f5f5f5', borderRadius: 10, paddingHorizontal: 15, fontSize: 14 },
                     listView: { backgroundColor: '#fff', borderRadius: 10, marginTop: 5, elevation: 5, zIndex: 9999 },
                     row: { padding: 15, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
-                    description: { fontSize: 14 },
                   }}
                   textInputProps={{
                     autoFocus: true,
@@ -226,34 +222,56 @@ export default FindMatches
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#E0F2FE',
   },
-  header: {
-    padding: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
+  card: {
+    backgroundColor: '#F8FDFF',
+    borderRadius: 14,
+    padding: 16,
+    marginHorizontal: 16,
+    marginTop: 18,
+    marginBottom: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.10,
+    shadowRadius: 16,
+    elevation: 8,
+    borderWidth: 1,
+    borderColor: '#e3e8ee',
   },
   section: {
-    marginBottom: 20,
+    marginTop: 18,
+    marginBottom: 12,
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    padding: 0,
+    shadowColor: 'transparent',
+    borderWidth: 0,
   },
   label: {
     fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 10,
+    alignSelf: 'flex-start',
+    marginLeft: 0,
   },
   locationInput: {
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F8FDFF',
     padding: 15,
     borderRadius: 10,
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    marginBottom: 0,
+    borderWidth: 1,
+    borderColor: '#e3e8ee',
+    width: '100%',
   },
   skillLevelContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-around',
+    backgroundColor: '#E0F2FE',
+    borderRadius: 0,
+    padding: 0,
   },
   skillLevelButton: {
     width: '45%',
@@ -261,7 +279,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 5,
     paddingVertical: 10,
     paddingHorizontal: 15,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#fff',
     borderRadius: 10,
     alignItems: 'center',
   },
@@ -276,7 +294,7 @@ const styles = StyleSheet.create({
     color: 'white',
   },
   datePickerButton: {
-    backgroundColor: '#f5f5f5',
+    backgroundColor: '#F8FDFF',
     padding: 15,
     borderRadius: 10,
     alignItems: 'center',

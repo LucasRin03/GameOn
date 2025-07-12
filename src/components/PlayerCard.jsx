@@ -21,11 +21,13 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#f5f5f5",
-    padding: 15,
-    borderRadius: 10,
-    marginBottom: 15,
+    backgroundColor: "#fff",
+    padding: 18,
+    borderRadius: 16,
+    marginBottom: 18,
     width: "100%",
+    borderWidth: 1,
+    borderColor: '#e3e8ee',
   },
   image: {
     width: 50, height: 50, borderRadius: 25, marginRight: 12
