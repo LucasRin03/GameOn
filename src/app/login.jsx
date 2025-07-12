@@ -13,6 +13,10 @@ import ThemedLogo from '../components/ThemedLogo';
 const LoginScreen = () => {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const colorScheme = useColorScheme();
+
+  const inputTextColor = colorScheme === 'dark' ? '#fff' : '#000';
+  const inputBgColor = colorScheme === 'dark' ? '#1c1b29' : '#fff';
 
   const handleLogin = async () => {
     try {
@@ -197,4 +201,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     position: 'relative',
   },
-}); 
+});
