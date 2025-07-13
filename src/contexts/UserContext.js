@@ -17,24 +17,28 @@ export const UserProvider = ({ children }) => {
   const [userData, setUserData] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const fetchUserData = async (uid) => {
+    try {
+      const userDoc = await getDoc(doc(db, 'users', uid));
+      if (userDoc.exists()) {
+        const data = userDoc.data();
+
+        // Prefetch profile picture if available
+        if (data.profilePic) {
+          await Image.prefetch(data.profilePic);
+        }
+
+        setUserData({ uid, ...data });
+      }
+    } catch (error) {
+      console.error('Error fetching user data:', error);
+    }
+  };
+
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged(async (user) => {
       if (user) {
-        try {
-          const userDoc = await getDoc(doc(db, 'users', user.uid));
-          if (userDoc.exists()) {
-            const data = userDoc.data();
-            
-            // Prefetch profile photo if it exists
-            if (data.profilePhoto) {
-              await Image.prefetch(data.profilePhoto);
-            }
-            
-            setUserData({ uid: user.uid, ...data });
-          }
-        } catch (error) {
-          console.error('Error fetching user data:', error);
-        }
+        await fetchUserData(user.uid);
       } else {
         setUserData(null);
       }
@@ -47,12 +51,13 @@ export const UserProvider = ({ children }) => {
   const value = {
     userData,
     setUserData,
-    loading
+    loading,
+    refreshUserData: async () => {
+      if (auth.currentUser) {
+        await fetchUserData(auth.currentUser.uid);
+      }
+    },
   };
 
-  return (
-    <UserContext.Provider value={value}>
-      {children}
-    </UserContext.Provider>
-  );
-}; 
+  return <UserContext.Provider value={value}>{children}</UserContext.Provider>;
+};
