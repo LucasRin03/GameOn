@@ -12,13 +12,12 @@ import {
   useColorScheme,
 } from 'react-native';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { auth, db } from '../utils/firebaseConfig'; // Import db
-import { doc, setDoc } from 'firebase/firestore'; // Import Firestore functions
+import { auth, db } from '../utils/firebaseConfig';
+import { doc, setDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import ThemedText from '../components/ThemedText';
 import ThemedView from '../components/ThemedView';
 import Spacer from '../components/Spacer';
 import { Link, router } from 'expo-router';
-import { collection, query, where, getDocs } from 'firebase/firestore'; // Import Firestore collection, query, where, getDocs
 
 const RegisterScreen = () => {
   const [username, setUsername] = useState('');
@@ -28,12 +27,12 @@ const RegisterScreen = () => {
   const [genderModalVisible, setGenderModalVisible] = useState(false);
   const [skillModalVisible, setSkillModalVisible] = useState(false);
 
+  const colorScheme = useColorScheme(); // ✅ FIX ADDED
+
   const validateUsername = (username) => {
-    // Check length
     if (username.length < 3 || username.length > 20) {
       return 'Username must be between 3 and 20 characters';
     }
-    // Check for valid characters (letters, numbers, underscores, hyphens)
     if (!/^[a-zA-Z0-9_-]+$/.test(username)) {
       return 'Username can only contain letters, numbers, underscores, and hyphens';
     }
@@ -58,16 +57,13 @@ const RegisterScreen = () => {
     }
 
     try {
-      // Check if username already exists
       const usersRef = collection(db, 'users');
       const q = query(
-        usersRef, 
+        usersRef,
         where('username', '>=', username.toLowerCase()),
         where('username', '<=', username.toLowerCase() + '\uf8ff')
       );
       const querySnapshot = await getDocs(q);
-      
-      // Find exact match ignoring case
       const existingUser = querySnapshot.docs.find(
         doc => doc.data().username.toLowerCase() === username.toLowerCase()
       );
@@ -77,27 +73,20 @@ const RegisterScreen = () => {
         return;
       }
 
-      // Create user with email and password
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-      
-      // Create user document in Firestore
+
       await setDoc(doc(db, 'users', userCredential.user.uid), {
-        username: username.toLowerCase(), // Store username in lowercase
-        displayName: username, // Store original username for display
+        username: username.toLowerCase(),
+        displayName: username,
         email,
         createdAt: new Date().toISOString(),
-        isOnboardingComplete: false
+        isOnboardingComplete: false,
       });
 
       Alert.alert(
-        "Registration Successful", 
+        "Registration Successful",
         "Please complete your profile to continue.",
-        [
-          {
-            text: "OK",
-            onPress: () => router.replace("/onboarding")
-          }
-        ]
+        [{ text: "OK", onPress: () => router.replace("/onboarding") }]
       );
     } catch (error) {
       if (error.code === 'auth/email-already-in-use') {
@@ -167,7 +156,7 @@ const RegisterScreen = () => {
         </View>
         <Spacer height={20} />
         <TextInput
-          style={styles.input}
+          style={[styles.input, { backgroundColor: inputBgColor, color: inputTextColor }]}
           placeholder="Username"
           placeholderTextColor="#888"
           autoCapitalize="none"
@@ -176,7 +165,7 @@ const RegisterScreen = () => {
         />
         <Spacer height={10} />
         <TextInput
-          style={styles.input}
+          style={[styles.input, { backgroundColor: inputBgColor, color: inputTextColor }]}
           placeholder="Email"
           placeholderTextColor="#888"
           keyboardType="email-address"
@@ -186,7 +175,7 @@ const RegisterScreen = () => {
         />
         <Spacer height={10} />
         <TextInput
-          style={styles.input}
+          style={[styles.input, { backgroundColor: inputBgColor, color: inputTextColor }]}
           placeholder="Password"
           placeholderTextColor="#888"
           secureTextEntry
@@ -195,7 +184,7 @@ const RegisterScreen = () => {
         />
         <Spacer height={10} />
         <TextInput
-          style={styles.input}
+          style={[styles.input, { backgroundColor: inputBgColor, color: inputTextColor }]}
           placeholder="Confirm Password"
           placeholderTextColor="#888"
           secureTextEntry
@@ -208,7 +197,10 @@ const RegisterScreen = () => {
         </View>
         <Spacer height={10} />
         <ThemedText style={styles.accountText}>
-          Already have an account? <Link href="/login" style={styles.linkText}><ThemedText style={styles.linkText}>Login here</ThemedText></Link>
+          Already have an account?{" "}
+          <Link href="/login" style={styles.linkText}>
+            <ThemedText style={styles.linkText}>Login here</ThemedText>
+          </Link>
         </ThemedText>
       </View>
     </ThemedView>
@@ -262,11 +254,8 @@ const styles = StyleSheet.create({
     width: '100%',
     padding: 14,
     borderWidth: 1,
-
     borderColor: '#e0e0e0',
     borderRadius: 8,
-    backgroundColor: '#f9f9f9',
-    color: '#222',
     fontSize: 16,
     marginBottom: 0,
   },
@@ -284,6 +273,28 @@ const styles = StyleSheet.create({
     marginTop: 16,
     fontSize: 15,
     color: '#444',
+    textAlign: 'center',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    width: '80%',
+    borderRadius: 12,
+    padding: 20,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  modalOption: {
+    fontSize: 16,
+    paddingVertical: 8,
     textAlign: 'center',
   },
 });

@@ -8,6 +8,7 @@ import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplet
 import { GOOGLE_PLACES_API_KEY } from '../utils/config'
 import { auth, db } from '../utils/firebaseConfig'
 import { addDoc, collection } from 'firebase/firestore'
+import { doc, getDoc } from 'firebase/firestore';
 
 import ThemedView from "../components/ThemedView"
 import ThemedText from "../components/ThemedText"
@@ -186,18 +187,29 @@ const CreateMatch = () => {
   }
 
   const handleCreateMatch = async () => {
-    if (!validateMatch()) return
-
+    if (!validateMatch()) return;
+  
     try {
-      setIsCreating(true)
-      const user = auth.currentUser
+      setIsCreating(true);
+      const user = auth.currentUser;
       if (!user) {
-        Alert.alert('Error', 'You must be logged in to create a match')
-        return
+        Alert.alert('Error', 'You must be logged in to create a match.');
+        return;
       }
-
+  
+      // Fetch the user's Firestore profile
+      const userDocRef = doc(db, 'users', user.uid);
+      const userSnapshot = await getDoc(userDocRef);
+  
+      let creatorName = '';
+      if (userSnapshot.exists()) {
+        const userData = userSnapshot.data();
+        creatorName = userData.username || userData.displayName || '';
+      }
+  
       const matchData = {
         createdBy: user.uid,
+        creatorName,
         matchDate: matchDate.toISOString(),
         startTime: startTime.toISOString(),
         endTime: endTime.toISOString(),
