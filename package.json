@@ -15,7 +15,7 @@
     "@react-native-firebase/app": "^22.2.1",
     "@react-native-firebase/auth": "^22.2.1",
     "@react-native-picker/picker": "^2.11.1",
-    "date-fns": "^4.1.0",
+    "date-fns": "^2.30.0",
     "expo": "~53.0.9",
     "expo-constants": "~17.1.6",
     "expo-dev-client": "~5.2.4",
