@@ -14,6 +14,7 @@ const MatchCard = ({ match }) => {
     creatorName,
     playersNeeded,
     equipment = {},
+    equipmentNotes = "",
   } = match;
 
   const formattedStart = new Date(startTime).toLocaleString("en-US", {
@@ -70,10 +71,17 @@ const MatchCard = ({ match }) => {
       </View>
 
       {/* Equipment */}
-      {equipmentList && (
+      {(equipmentList || equipmentNotes) && (
         <View style={styles.row}>
-          <Ionicons name="construct-outline" size={18} color="#444" />
-          <Text style={styles.text}>Equipment: {equipmentList}</Text>
+          <Ionicons name="tennisball-outline" size={18} color="#444" />
+          <View style={styles.equipmentContainer}>
+            {equipmentList && (
+              <Text style={styles.text}>Equipment: {equipmentList}</Text>
+            )}
+            {equipmentNotes && (
+              <Text style={styles.equipmentNotes}>{equipmentNotes}</Text>
+            )}
+          </View>
         </View>
       )}
     </ThemedView>
@@ -94,13 +102,22 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     marginBottom: 6,
   },
   text: {
     marginLeft: 8,
     color: "#333",
     fontSize: 14,
+  },
+  equipmentContainer: {
+    flex: 1,
+    marginLeft: 8,
+  },
+  equipmentNotes: {
+    color: "#333",
+    fontSize: 14,
+    marginTop: 2,
   },
 });
 

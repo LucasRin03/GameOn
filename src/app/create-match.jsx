@@ -1,5 +1,16 @@
 import { useState, useEffect } from 'react'
-import { StyleSheet, FlatList, TouchableOpacity, Platform, Alert, TextInput, View, Modal, ActivityIndicator } from 'react-native'
+import { 
+  StyleSheet, 
+  FlatList, 
+  TouchableOpacity, 
+  Platform, 
+  Alert, 
+  TextInput, 
+  View, 
+  Modal, 
+  ActivityIndicator 
+} from 'react-native'
+import { Picker } from '@react-native-picker/picker';
 import { useRouter } from 'expo-router'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import { Ionicons } from '@expo/vector-icons'
@@ -29,6 +40,10 @@ const roundToNearestHalfHour = (date) => {
   return d;
 };
 
+const HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const MINUTES = ['00', '30'];
+const AMPM = ['AM', 'PM'];
+
 const CreateMatch = () => {
   const router = useRouter()
   const [matchDate, setMatchDate] = useState(new Date())
@@ -54,6 +69,7 @@ const CreateMatch = () => {
     balls: false,
     rackets: false
   })
+  const [equipmentNotes, setEquipmentNotes] = useState('')  // New state for equipment notes
   const [isCreating, setIsCreating] = useState(false)
 
   useEffect(() => {
@@ -90,35 +106,75 @@ const CreateMatch = () => {
 
   const handleStartTimeChange = (event, selectedTime) => {
     if (Platform.OS === 'android') {
-      setShowStartTimePicker(false)
-    }
-    if (selectedTime) {
-      const newTime = roundToNearestHalfHour(selectedTime);
-      setStartTime(newTime);
+      setShowStartTimePicker(false);
+      if (selectedTime) {
+        const roundedTime = roundToNearestHalfHour(selectedTime);
+        setStartTime(roundedTime);
 
-      // Ensure end time is at least 30 minutes after start time
-      const minEndTime = new Date(newTime.getTime() + 30 * 60 * 1000);
-      if (endTime.getTime() < minEndTime.getTime()) {
-        setEndTime(roundToNearestHalfHour(minEndTime));
+        // Ensure end time is at least 30 minutes after start time
+        const minEndTime = new Date(roundedTime.getTime() + 30 * 60 * 1000);
+        if (endTime <= roundedTime) {
+          setEndTime(roundToNearestHalfHour(minEndTime));
+        }
       }
     }
   };
 
   const handleEndTimeChange = (event, selectedTime) => {
     if (Platform.OS === 'android') {
-      setShowEndTimePicker(false)
+      setShowEndTimePicker(false);
+      if (selectedTime) {
+        const roundedTime = roundToNearestHalfHour(selectedTime);
+        
+        // Validate: End time must be after start time
+        if (roundedTime <= startTime) {
+          Alert.alert("Invalid Time", "End time must be after start time.");
+          return;
+        }
+        
+        setEndTime(roundedTime);
+      }
     }
-    if (selectedTime) {
-      const newTime = roundToNearestHalfHour(selectedTime);
+  };
 
-      // Validate: End time must be at least 30 minutes after start time
-      const minValidEndTime = new Date(startTime.getTime() + 30 * 60 * 1000);
+  const handleIOSTimeSelect = (type, value, isEndTime = false) => {
+    const newTime = new Date(isEndTime ? endTime : startTime);
+    const currentHour = newTime.getHours();
+    const isCurrentPM = currentHour >= 12;
 
-      if (newTime.getTime() < minValidEndTime.getTime()) {
-        Alert.alert("Invalid End Time", "End time must be at least 30 minutes after start time.");
+    switch (type) {
+      case 'hour':
+        let newHour = parseInt(value);
+        // Adjust hour based on current AM/PM
+        if (isCurrentPM && newHour !== 12) newHour += 12;
+        if (!isCurrentPM && newHour === 12) newHour = 0;
+        newTime.setHours(newHour);
+        break;
+      case 'minute':
+        newTime.setMinutes(parseInt(value));
+        break;
+      case 'ampm':
+        let hour = currentHour % 12;
+        if (value === 'PM' && hour !== 12) hour += 12;
+        if (value === 'AM' && currentHour >= 12) hour -= 12;
+        newTime.setHours(hour);
+        break;
+    }
+
+    if (isEndTime) {
+      // Validate end time is after start time
+      if (newTime <= startTime) {
+        Alert.alert("Invalid Time", "End time must be after start time.");
         return;
       }
       setEndTime(newTime);
+    } else {
+      setStartTime(newTime);
+      // Update end time if needed
+      const minEndTime = new Date(newTime.getTime() + 30 * 60 * 1000);
+      if (endTime <= newTime) {
+        setEndTime(roundToNearestHalfHour(minEndTime));
+      }
     }
   };
 
@@ -223,6 +279,7 @@ const CreateMatch = () => {
         matchVisibility,
         matchFee: matchFee ? parseFloat(matchFee) : 0,
         equipment,
+        equipmentNotes,
         status: 'open',
         createdAt: new Date().toISOString(),
         participants: [user.uid]
@@ -380,30 +437,6 @@ const CreateMatch = () => {
         </ThemedView>
       </ThemedView>
     )},
-    { key: 'visibility', render: () => (
-      <ThemedView style={styles.section}>
-        <ThemedText style={styles.label}>Match Visibility</ThemedText>
-        <ThemedView style={styles.courtTypeContainer}>
-          {['public', 'private'].map((type) => (
-            <TouchableOpacity
-              key={type}
-              style={[
-                styles.courtTypeButton,
-                courtType === type && styles.courtTypeButtonActive
-              ]}
-              onPress={() => setCourtType(type)}
-            >
-              <ThemedText style={[
-                styles.courtTypeText,
-                courtType === type && styles.courtTypeTextActive
-              ]}>
-                {type.charAt(0).toUpperCase() + type.slice(1)}
-              </ThemedText>
-            </TouchableOpacity>
-          ))}
-        </ThemedView>
-      </ThemedView>
-    )},
     { key: 'fee', render: () => (
       <ThemedView style={styles.section}>
         <ThemedText style={styles.label}>Match Fee (SGD)</ThemedText>
@@ -426,8 +459,8 @@ const CreateMatch = () => {
           placeholderTextColor="#999"
           multiline
           numberOfLines={4}
-          value={notes}
-          onChangeText={setNotes}
+          value={equipmentNotes}
+          onChangeText={setEquipmentNotes}
         />
       </ThemedView>
     )},
@@ -574,51 +607,172 @@ const CreateMatch = () => {
         </ThemedView>
       </Modal>
 
-      {/* Time Picker Modal */}
-      <Modal
-        transparent={true}
-        animationType="fade"
-        visible={showStartTimePicker}
-        onRequestClose={() => setShowStartTimePicker(false)}
-      >
-        <ThemedView style={styles.centeredView}>
-          <ThemedView style={styles.modalView}>
-            <DateTimePicker
-              value={startTime}
-              mode="time"
-              display={Platform.OS === 'ios' ? 'spinner' : undefined}
-              onChange={handleStartTimeChange}
-              minuteInterval={30} // Allow only 30-minute intervals
-            />
-            <TouchableOpacity style={styles.closeButton} onPress={() => setShowStartTimePicker(false)}>
-              <ThemedText style={styles.closeButtonText}>Done</ThemedText>
-            </TouchableOpacity>
-          </ThemedView>
-        </ThemedView>
-      </Modal>
+      {/* Start Time Picker for iOS */}
+      {Platform.OS === 'ios' && showStartTimePicker && (
+        <Modal
+          transparent={true}
+          animationType="fade"
+          visible={showStartTimePicker}
+          onRequestClose={() => setShowStartTimePicker(false)}
+        >
+          <View style={styles.centeredView}>
+            <View style={styles.modalView}>
+              <ThemedText style={styles.modalTitle}>Select Start Time</ThemedText>
+              <View style={styles.pickerContainer}>
+                {/* Hours */}
+                <Picker
+                  style={styles.picker}
+                  selectedValue={startTime.getHours() % 12 || 12}
+                  onValueChange={(value) => handleIOSTimeSelect('hour', value)}
+                >
+                  {HOURS.map((hour) => (
+                    <Picker.Item 
+                      key={hour} 
+                      label={hour.toString()} 
+                      value={hour}
+                      color="#000"
+                    />
+                  ))}
+                </Picker>
 
-      {/* End Time Picker Modal */}
-      <Modal
-        transparent={true}
-        animationType="fade"
-        visible={showEndTimePicker}
-        onRequestClose={() => setShowEndTimePicker(false)}
-      >
-        <ThemedView style={styles.centeredView}>
-          <ThemedView style={styles.modalView}>
-            <DateTimePicker
-              value={endTime}
-              mode="time"
-              display={Platform.OS === 'ios' ? 'spinner' : undefined}
-              onChange={handleEndTimeChange}
-              minuteInterval={30} // Allow only 30-minute intervals
-            />
-            <TouchableOpacity style={styles.closeButton} onPress={() => setShowEndTimePicker(false)}>
-              <ThemedText style={styles.closeButtonText}>Done</ThemedText>
-            </TouchableOpacity>
-          </ThemedView>
-        </ThemedView>
-      </Modal>
+                {/* Minutes */}
+                <Picker
+                  style={styles.picker}
+                  selectedValue={startTime.getMinutes() < 30 ? '00' : '30'}
+                  onValueChange={(value) => handleIOSTimeSelect('minute', value)}
+                >
+                  {MINUTES.map((minute) => (
+                    <Picker.Item 
+                      key={minute} 
+                      label={minute} 
+                      value={minute}
+                      color="#000"
+                    />
+                  ))}
+                </Picker>
+
+                {/* AM/PM */}
+                <Picker
+                  style={styles.picker}
+                  selectedValue={startTime.getHours() < 12 ? 'AM' : 'PM'}
+                  onValueChange={(value) => handleIOSTimeSelect('ampm', value)}
+                >
+                  {AMPM.map((period) => (
+                    <Picker.Item 
+                      key={period} 
+                      label={period} 
+                      value={period}
+                      color="#000"
+                    />
+                  ))}
+                </Picker>
+              </View>
+
+              <TouchableOpacity 
+                style={styles.closeButton} 
+                onPress={() => setShowStartTimePicker(false)}
+              >
+                <ThemedText style={styles.closeButtonText}>Done</ThemedText>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+      )}
+
+      {/* End Time Picker for iOS */}
+      {Platform.OS === 'ios' && showEndTimePicker && (
+        <Modal
+          transparent={true}
+          animationType="fade"
+          visible={showEndTimePicker}
+          onRequestClose={() => setShowEndTimePicker(false)}
+        >
+          <View style={styles.centeredView}>
+            <View style={styles.modalView}>
+              <ThemedText style={styles.modalTitle}>Select End Time</ThemedText>
+              <View style={styles.pickerContainer}>
+                {/* Hours */}
+                <Picker
+                  style={styles.picker}
+                  selectedValue={endTime.getHours() % 12 || 12}
+                  onValueChange={(value) => handleIOSTimeSelect('hour', value, true)}
+                >
+                  {HOURS.map((hour) => (
+                    <Picker.Item 
+                      key={hour} 
+                      label={hour.toString()} 
+                      value={hour}
+                      color="#000"
+                    />
+                  ))}
+                </Picker>
+
+                {/* Minutes */}
+                <Picker
+                  style={styles.picker}
+                  selectedValue={endTime.getMinutes() < 30 ? '00' : '30'}
+                  onValueChange={(value) => handleIOSTimeSelect('minute', value, true)}
+                >
+                  {MINUTES.map((minute) => (
+                    <Picker.Item 
+                      key={minute} 
+                      label={minute} 
+                      value={minute}
+                      color="#000"
+                    />
+                  ))}
+                </Picker>
+
+                {/* AM/PM */}
+                <Picker
+                  style={styles.picker}
+                  selectedValue={endTime.getHours() < 12 ? 'AM' : 'PM'}
+                  onValueChange={(value) => handleIOSTimeSelect('ampm', value, true)}
+                >
+                  {AMPM.map((period) => (
+                    <Picker.Item 
+                      key={period} 
+                      label={period} 
+                      value={period}
+                      color="#000"
+                    />
+                  ))}
+                </Picker>
+              </View>
+
+              <TouchableOpacity 
+                style={styles.closeButton} 
+                onPress={() => setShowEndTimePicker(false)}
+              >
+                <ThemedText style={styles.closeButtonText}>Done</ThemedText>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+      )}
+
+      {/* Time Pickers for Android */}
+      {Platform.OS === 'android' && showStartTimePicker && (
+        <DateTimePicker
+          value={startTime}
+          mode="time"
+          is24Hour={false}
+          display="default"
+          onChange={handleStartTimeChange}
+          minuteInterval={30}
+        />
+      )}
+
+      {Platform.OS === 'android' && showEndTimePicker && (
+        <DateTimePicker
+          value={endTime}
+          mode="time"
+          is24Hour={false}
+          display="default"
+          onChange={handleEndTimeChange}
+          minuteInterval={30}
+        />
+      )}
     </ThemedView>
   )
 }
@@ -898,4 +1052,21 @@ const styles = StyleSheet.create({
   createButtonDisabled: {
     opacity: 0.7,
   },
-}) 
+  pickerContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+    paddingVertical: 10,
+  },
+  picker: {
+    width: 100,
+    height: 200,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginBottom: 15,
+    textAlign: 'center',
+  },
+}); 
