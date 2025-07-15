@@ -42,7 +42,7 @@ const SearchResults = () => {
     return (
       <ThemedView style={styles.container}>
         <ThemedText style={styles.noMatchesText}>No matches found for your criteria.</ThemedText>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.replace('/find-matches')}>
+        <TouchableOpacity style={styles.backButton} onPress={() => router.replace('/communities')}>
           <ThemedText style={styles.backButtonText}>Back to Find Matches</ThemedText>
         </TouchableOpacity>
       </ThemedView>
@@ -60,7 +60,7 @@ const SearchResults = () => {
           </View>
         ))}
       </ScrollView>
-      <TouchableOpacity style={styles.backButton} onPress={() => router.replace('/find-matches')}>
+      <TouchableOpacity style={styles.backButton} onPress={() => router.replace('/communities')}>
         <ThemedText style={styles.backButtonText}>Back to Find Matches</ThemedText>
       </TouchableOpacity>
     </ThemedView>

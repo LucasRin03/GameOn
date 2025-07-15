@@ -24,7 +24,7 @@ A React Native mobile application for tennis players to find and organize matche
 ```
 GameOn/
 ├── src/
-│   ├── app/           # Expo Router pages/screens (index.jsx, find-matches.jsx, etc.)
+│   ├── app/           # Expo Router pages/screens (index.jsx, communities.jsx, etc.)
 │   ├── components/    # Reusable UI components
 │   ├── constants/     # Theme, colors, static config
 │   ├── utils/         # Utility functions, API, Firebase config
