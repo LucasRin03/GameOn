@@ -290,23 +290,19 @@ const CreateMatch = () => {
     { key: 'matchType', render: () => (
       <ThemedView style={styles.section}>
         <ThemedText style={styles.label}>Match Type</ThemedText>
-        <ThemedView style={styles.buttonContainer}>
+        <ThemedView style={styles.courtTypeContainer}>
           {['singles', 'doubles'].map((type) => (
             <TouchableOpacity
               key={type}
               style={[
-                styles.optionButton,
-                matchType === type && styles.optionButtonActive
+                styles.courtTypeButton,
+                courtType === type && styles.courtTypeButtonActive
               ]}
-              onPress={() => {
-                setMatchType(type)
-                // Reset players needed when switching match type
-                setPlayersNeeded(1)
-              }}
+              onPress={() => setCourtType(type)}
             >
               <ThemedText style={[
-                styles.optionButtonText,
-                matchType === type && styles.optionButtonTextActive
+                styles.courtTypeText,
+                courtType === type && styles.courtTypeTextActive
               ]}>
                 {type.charAt(0).toUpperCase() + type.slice(1)}
               </ThemedText>
@@ -387,19 +383,19 @@ const CreateMatch = () => {
     { key: 'visibility', render: () => (
       <ThemedView style={styles.section}>
         <ThemedText style={styles.label}>Match Visibility</ThemedText>
-        <ThemedView style={styles.buttonContainer}>
+        <ThemedView style={styles.courtTypeContainer}>
           {['public', 'private'].map((type) => (
             <TouchableOpacity
               key={type}
               style={[
-                styles.optionButton,
-                matchVisibility === type && styles.optionButtonActive
+                styles.courtTypeButton,
+                courtType === type && styles.courtTypeButtonActive
               ]}
-              onPress={() => setMatchVisibility(type)}
+              onPress={() => setCourtType(type)}
             >
               <ThemedText style={[
-                styles.optionButtonText,
-                matchVisibility === type && styles.optionButtonTextActive
+                styles.courtTypeText,
+                courtType === type && styles.courtTypeTextActive
               ]}>
                 {type.charAt(0).toUpperCase() + type.slice(1)}
               </ThemedText>
@@ -424,36 +420,15 @@ const CreateMatch = () => {
     { key: 'equipment', render: () => (
       <ThemedView style={styles.section}>
         <ThemedText style={styles.label}>Equipment Provided</ThemedText>
-        <ThemedView style={styles.equipmentContainer}>
-          <TouchableOpacity
-            style={[
-              styles.equipmentButton,
-              equipment.balls && styles.equipmentButtonActive
-            ]}
-            onPress={() => setEquipment(prev => ({ ...prev, balls: !prev.balls }))}
-          >
-            <Ionicons 
-              name={equipment.balls ? "checkmark-circle" : "ellipse-outline"} 
-              size={24} 
-              color={equipment.balls ? "#007AFF" : "#666"} 
-            />
-            <ThemedText style={styles.equipmentText}>Tennis Balls</ThemedText>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.equipmentButton,
-              equipment.rackets && styles.equipmentButtonActive
-            ]}
-            onPress={() => setEquipment(prev => ({ ...prev, rackets: !prev.rackets }))}
-          >
-            <Ionicons 
-              name={equipment.rackets ? "checkmark-circle" : "ellipse-outline"} 
-              size={24} 
-              color={equipment.rackets ? "#007AFF" : "#666"} 
-            />
-            <ThemedText style={styles.equipmentText}>Spare Rackets</ThemedText>
-          </TouchableOpacity>
-        </ThemedView>
+        <TextInput
+          style={styles.notesInput}
+          placeholder="Tennis balls, rackets, etc..."
+          placeholderTextColor="#999"
+          multiline
+          numberOfLines={4}
+          value={notes}
+          onChangeText={setNotes}
+        />
       </ThemedView>
     )},
     { key: 'notes', render: () => (
@@ -859,24 +834,29 @@ const styles = StyleSheet.create({
   },
   buttonContainer: {
     flexDirection: 'row',
-    gap: 10,
-    marginBottom: 10,
+    marginTop: 8,
+    marginHorizontal: -4,  // Compensate for button margins
   },
   optionButton: {
     flex: 1,
-    padding: 15,
-    backgroundColor: '#F8FDFF',
-    borderRadius: 10,
+    padding: 12,
     alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f5f5f5',
+    marginHorizontal: 4,
+    borderRadius: 12,  // Added rounded corners
   },
   optionButtonActive: {
     backgroundColor: '#007AFF',
   },
   optionButtonText: {
-    fontWeight: 'bold',
+    fontSize: 16,
+    color: '#666',
+    fontWeight: '500',
   },
   optionButtonTextActive: {
-    color: 'white',
+    color: '#fff',
+    fontWeight: '600',
   },
   feeInput: {
     padding: 15,
