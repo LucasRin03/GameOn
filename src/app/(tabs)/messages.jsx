@@ -1,12 +1,13 @@
+// ✅ FIXED VERSION OF MESSAGES.JSX
 import { FlatList, StyleSheet, TextInput } from "react-native";
 import { useEffect, useState } from "react";
-import { collection, onSnapshot } from "firebase/firestore";
+import { collection, onSnapshot, doc, getDoc } from "firebase/firestore";
 import { useRouter } from "expo-router";
 import { auth, db } from "../../utils/firebaseConfig";
 import ThemedView from "../../components/ThemedView";
 import ThemedText from "../../components/ThemedText";
 import { useTheme } from "../../contexts/ThemeContext";
-import PlayerCard from "../../components/PlayerCard";
+import ChatCard from "../../components/ChatCard";
 
 const Messages = () => {
   const [chats, setChats] = useState([]);
@@ -24,29 +25,49 @@ const Messages = () => {
   useEffect(() => {
     if (!currentUser?.uid) return;
 
-    const unsub = onSnapshot(collection(db, "messages"), (snapshot) => {
-      const chatData = snapshot.docs
-        .map((docSnap) => {
-          const data = docSnap.data();
-          const { lastMessage, timestamp, participants, userPreview } = data;
+    const unsub = onSnapshot(collection(db, "messages"), async (snapshot) => {
+      const chatPromises = snapshot.docs.map(async (docSnap) => {
+        const data = docSnap.data();
+        const { lastMessage, timestamp, participants } = data;
 
-          if (!participants?.includes(currentUser.uid)) return null;
+        if (!participants?.includes(currentUser.uid)) return null;
+
+        const otherUserId = participants.find((uid) => uid !== currentUser.uid);
+        if (!otherUserId) return null;
+
+        // 🔍 Fetch receiver's user data directly from Firestore
+        try {
+          const userDoc = await getDoc(doc(db, "users", otherUserId));
+          const userData = userDoc.exists() ? userDoc.data() : {};
+
+          const displayName = userData.displayName || "Unknown";
+          const name = displayName
+            .split(" ")
+            .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+            .join(" ");
+
+          const profileURL = userData.profilePhoto || `https://i.pravatar.cc/100?u=${otherUserId}`;
 
           return {
             id: docSnap.id,
             lastMessage,
             timestamp,
             user: {
-              id: userPreview?.id || "unknown",
-              name: userPreview?.name || "Unknown",
-              profilePic: userPreview?.profilePic || "",
+              id: otherUserId,
+              name,
+              profilePic: { uri: profileURL },
             },
           };
-        })
-        .filter(Boolean)
-        .sort((a, b) => b.timestamp?.seconds - a.timestamp?.seconds);
+        } catch (err) {
+          console.error("Error fetching user for chat:", err);
+          return null;
+        }
+      });
 
-      setChats(chatData);
+      const resolvedChats = (await Promise.all(chatPromises)).filter(Boolean);
+      resolvedChats.sort((a, b) => b.timestamp?.seconds - a.timestamp?.seconds);
+
+      setChats(resolvedChats);
     });
 
     return () => unsub();
@@ -57,7 +78,7 @@ const Messages = () => {
       pathname: `/chat/${user.id}`,
       params: {
         name: user.name,
-        profilePic: user.profilePic,
+        profilePic: user.profilePic?.uri ?? user.profilePic,
       },
     });
   };
@@ -67,13 +88,10 @@ const Messages = () => {
   );
 
   const renderItem = ({ item }) => (
-    <PlayerCard
-      user={{
-        id: item.user.id,
-        name: item.user.name,
-        profilePic: item.user.profilePic,
-        lastMessage: item.lastMessage,
-      }}
+    <ChatCard
+      user={item.user}
+      lastMessage={item.lastMessage}
+      timestamp={item.timestamp}
       onMessagePress={handleMessagePress}
     />
   );
@@ -95,9 +113,7 @@ const Messages = () => {
         onChangeText={setSearchTerm}
       />
       {filteredChats.length === 0 ? (
-        <ThemedText style={[styles.noChats, { color: mutedText }]}>
-          No new messages{"\n"}Start a conversation to see chats here!
-        </ThemedText>
+        <ThemedText style={[styles.noChats, { color: mutedText }]}>No new messages{"\n"}Start a conversation to see chats here!</ThemedText>
       ) : (
         <FlatList
           data={filteredChats}

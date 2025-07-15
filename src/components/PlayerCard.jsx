@@ -1,26 +1,24 @@
-import { View, Image, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
-import ThemedText from "./ThemedText";
 
-export default function PlayerCard({ user, onMessagePress, style }) {
+export default function PlayerCard({ user, onMessagePress }) {
   return (
-    <View style={[styles.card, style]}>
-      <Image source={{ uri: user.profilePic }} style={styles.image} />
+    <TouchableOpacity style={styles.card} onPress={() => onMessagePress(user)} activeOpacity={0.85}>
+      <Image
+        source={user.profilePic}
+        style={styles.image}
+        contentFit="cover"
+        cache="force-cache"
+      />
       <View style={styles.info}>
-        <ThemedText style={styles.name}>{user.name}</ThemedText>
-        {user.distance ? (
-          <ThemedText>{user.distance} away</ThemedText>
-        ) : user.lastMessage ? (
-          <ThemedText numberOfLines={1}>{user.lastMessage}</ThemedText>
-        ) : null}
+        <Text style={styles.name}>{user.name}</Text>
+        <Text style={styles.meta}>
+          {user.location} • {user.skill}
+        </Text>
       </View>
-      <TouchableOpacity
-        style={styles.chatButton}
-        onPress={() => onMessagePress(user)}
-      >
-        <Ionicons name="chatbubble-outline" size={20} color="#007AFF" />
-      </TouchableOpacity>
-    </View>
+      <Ionicons name="chatbubble-outline" size={20} color="#007AFF" />
+    </TouchableOpacity>
   );
 }
 
@@ -29,17 +27,16 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#fff",
-    padding: 18,
-    borderRadius: 16,
-    marginBottom: 18,
-    width: "100%",
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+    borderColor: "#ddd",
     borderWidth: 1,
-    borderColor: '#e3e8ee',
   },
   image: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     marginRight: 12,
   },
   info: {
@@ -49,7 +46,9 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     fontSize: 16,
   },
-  chatButton: {
-    padding: 6,
+  meta: {
+    color: "#666",
+    fontSize: 14,
+    marginTop: 4,
   },
 });

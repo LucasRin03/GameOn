@@ -9,6 +9,7 @@ import {
   addDoc,
   serverTimestamp,
   setDoc,
+  getDoc,
 } from "firebase/firestore";
 import { auth, db } from "../../utils/firebaseConfig";
 import {
@@ -22,6 +23,31 @@ import {
   Platform,
   SafeAreaView,
 } from "react-native";
+import { format } from "date-fns";
+
+// Show timestamp if more than 15 minutes passed between messages
+const shouldShowTimestamp = (prev, curr) => {
+  if (!prev) return true;
+  const prevTime = prev.timestamp?.seconds * 1000;
+  const currTime = curr.timestamp?.seconds * 1000;
+  return currTime - prevTime > 15 * 60 * 1000;
+};
+
+// Format the timestamp as Instagram-style label
+const formatTimestampLabel = (timestamp) => {
+  if (!timestamp?.seconds) return "";
+  const date = new Date(timestamp.seconds * 1000);
+  const now = new Date();
+
+  const isToday = date.toDateString() === now.toDateString();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const isYesterday = date.toDateString() === yesterday.toDateString();
+
+  if (isToday) return `Today at ${format(date, "h:mm a")}`;
+  if (isYesterday) return `Yesterday at ${format(date, "h:mm a")}`;
+  return format(date, "d MMMM yyyy 'at' h:mm a");
+};
 
 export default function ChatScreen() {
   const { id: receiverId, name, profilePic } = useLocalSearchParams();
@@ -57,16 +83,37 @@ export default function ChatScreen() {
         timestamp: serverTimestamp(),
       });
 
+      // Fetch full profile from Firestore
+      const userDoc = await getDoc(doc(db, "users", currentUser.uid));
+      const currentProfile = userDoc.exists() ? userDoc.data() : {};
+
+      const cleanProfilePic = (pic) => {
+        if (!pic) return "";
+        return typeof pic === "string" ? pic : pic?.uri || "";
+      };
+
       await setDoc(
         doc(db, "messages", chatId),
         {
           lastMessage: input,
           timestamp: serverTimestamp(),
           participants: [currentUser.uid, receiverId],
-          userPreview: {
-            id: receiverId,
-            name,
-            profilePic,
+          userPreviews: {
+            [currentUser.uid]: {
+              id: currentUser.uid,
+              name:
+                currentProfile.displayName ||
+                currentUser.displayName ||
+                currentUser.email ||
+                "Unknown",
+              profilePic:
+                currentProfile.profilePhoto || cleanProfilePic(currentUser.photoURL),
+            },
+            [receiverId]: {
+              id: receiverId,
+              name,
+              profilePic: cleanProfilePic(profilePic),
+            },
           },
         },
         { merge: true }
@@ -78,16 +125,36 @@ export default function ChatScreen() {
     }
   };
 
-  const renderItem = ({ item }) => (
-    <View
-      style={[
-        styles.message,
-        item.senderId === currentUser?.uid ? styles.sent : styles.received,
-      ]}
-    >
-      <Text>{item.text}</Text>
-    </View>
-  );
+  const renderItem = ({ item, index }) => {
+    const isSent = item.senderId === currentUser?.uid;
+    const prevMsg = index > 0 ? messages[index - 1] : null;
+    const showTime = shouldShowTimestamp(prevMsg, item);
+
+    return (
+      <>
+        {showTime && (
+          <Text style={styles.timestampDivider}>
+            {formatTimestampLabel(item.timestamp)}
+          </Text>
+        )}
+        <View
+          style={[
+            styles.messageContainer,
+            isSent ? styles.sent : styles.received,
+          ]}
+        >
+          <View
+            style={[
+              styles.messageBubble,
+              isSent ? styles.sentBubble : styles.receivedBubble,
+            ]}
+          >
+            <Text style={styles.messageText}>{item.text}</Text>
+          </View>
+        </View>
+      </>
+    );
+  };
 
   return (
     <>
@@ -115,16 +182,16 @@ export default function ChatScreen() {
           />
 
           <View style={styles.inputContainer}>
-          <TextInput
-            style={styles.input}
-            value={input}
-            onChangeText={setInput}
-            placeholder="Type your message"
-            placeholderTextColor="#999"
-            returnKeyType="send"
-            onSubmitEditing={sendMessage}
-            blurOnSubmit={true}
-            multiline={false}
+            <TextInput
+              style={styles.input}
+              value={input}
+              onChangeText={setInput}
+              placeholder="Type your message"
+              placeholderTextColor="#999"
+              returnKeyType="send"
+              onSubmitEditing={sendMessage}
+              blurOnSubmit={true}
+              multiline={false}
             />
             <TouchableOpacity onPress={sendMessage} style={styles.sendButton}>
               <Text style={styles.sendText}>Send</Text>
@@ -137,20 +204,39 @@ export default function ChatScreen() {
 }
 
 const styles = StyleSheet.create({
-  messageList: { padding: 10 },
-  message: {
+  messageList: {
     padding: 10,
-    borderRadius: 10,
-    marginVertical: 5,
+  },
+  messageContainer: {
+    marginBottom: 10,
     maxWidth: "75%",
   },
   sent: {
-    backgroundColor: "#DCF8C6",
     alignSelf: "flex-end",
+    alignItems: "flex-end",
   },
   received: {
-    backgroundColor: "#E5E5EA",
     alignSelf: "flex-start",
+    alignItems: "flex-start",
+  },
+  messageBubble: {
+    padding: 10,
+    borderRadius: 10,
+  },
+  sentBubble: {
+    backgroundColor: "#DCF8C6",
+  },
+  receivedBubble: {
+    backgroundColor: "#E5E5EA",
+  },
+  messageText: {
+    fontSize: 16,
+  },
+  timestampDivider: {
+    alignSelf: "center",
+    fontSize: 12,
+    color: "#888",
+    marginVertical: 10,
   },
   inputContainer: {
     flexDirection: "row",
