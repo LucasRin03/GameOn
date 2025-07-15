@@ -122,14 +122,14 @@ const Home = () => {
 
             <TouchableOpacity 
               style={[styles.actionCard, styles.findMatchCard]}
-              onPress={() => router.push('/find-matches')}
+              onPress={() => router.push('/communities')}
             >
               <View style={styles.actionCardContent}>
                 <Ionicons name="search" size={32} color="#007AFF" />
                 <View style={styles.actionCardText}>
-                  <ThemedText style={styles.actionCardTitle}>Find Matches</ThemedText>
+                  <ThemedText style={styles.actionCardTitle}>Find Communities</ThemedText>
                   <ThemedText style={styles.actionCardDescription}>
-                    Join existing matches nearby
+                    Join existing communities nearby
                   </ThemedText>
                 </View>
               </View>

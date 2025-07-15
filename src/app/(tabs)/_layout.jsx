@@ -67,11 +67,11 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="find-matches"
+        name="communities"
         options={{
-          title: "Find Matches",
+          title: "Communities",
           tabBarIcon: ({ color }) => (
-            <Ionicons name="search-outline" size={24} color={color} />
+            <Ionicons name="share-social-outline" size={24} color={color} />
           ),
         }}
       />
