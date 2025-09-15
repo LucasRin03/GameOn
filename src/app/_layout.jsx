@@ -133,7 +133,7 @@ const AppLayout = () => {
         <Stack.Screen
           name="(tabs)"
           options={{
-            headerShown: false,
+            headerShown: false, 
           }}
         />
         <Stack.Screen
@@ -172,7 +172,7 @@ const AppLayout = () => {
           }}
         />
         <Stack.Screen
-          name="settings"
+            name="settings"
           options={{
             title: "Settings",
             headerBackTitle: "Back",
@@ -195,7 +195,7 @@ const RootLayout = () => {
   return (
     <ThemeProvider>
       <UserProvider>
-        <AppLayout />
+      <AppLayout />
       </UserProvider>
     </ThemeProvider>
   );

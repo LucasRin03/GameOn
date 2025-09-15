@@ -3,7 +3,7 @@ import { Link, useRouter, useFocusEffect } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useState, useCallback } from 'react'
 import { auth, db } from '../../utils/firebaseConfig'
-import { doc, getDoc, collection, query, where, getDocs } from 'firebase/firestore'
+import { doc, getDoc, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore'
 import { signOut } from 'firebase/auth'
 import { Alert } from 'react-native'
 
@@ -19,6 +19,8 @@ const Home = () => {
   const [isLoadingPreferences, setIsLoadingPreferences] = useState(true)
   const [userName, setUserName] = useState('')
   const [friendsCount, setFriendsCount] = useState(0)
+  const [upcomingMatches, setUpcomingMatches] = useState([])
+  const [isLoadingMatches, setIsLoadingMatches] = useState(false)
 
   const loadUserPreferences = useCallback(async () => {
     try {
@@ -39,11 +41,14 @@ const Home = () => {
         setUserPreferredLocation(data.preferredLocation || 'Not Set')
         setUserName(data.displayName || data.username || 'Player')
         
-        // Get friends count (placeholder for now - you'll need to implement the actual friends system)
-        const friendsRef = collection(db, 'friends')
-        const q = query(friendsRef, where('userId', '==', user.uid))
-        const friendsSnap = await getDocs(q)
-        setFriendsCount(friendsSnap.size)
+        // Get friends count from the friendships system
+        const friendshipsQuery = query(
+          collection(db, 'friendships'),
+          where('users', 'array-contains', user.uid),
+          where('status', '==', 'friends')
+        );
+        const friendshipsSnap = await getDocs(friendshipsQuery)
+        setFriendsCount(friendshipsSnap.size)
       } else {
         setUserSkillLevel('Not Set')
         setUserPreferredLocation('Not Set')
@@ -57,11 +62,151 @@ const Home = () => {
     }
   }, [])
 
+  const loadUpcomingMatches = useCallback(async () => {
+    try {
+      setIsLoadingMatches(true);
+      const user = auth.currentUser;
+      if (!user) {
+        setUpcomingMatches([]);
+        return;
+      }
+
+      // Query matches where user is a participant or creator
+      const matchesQuery = query(
+        collection(db, 'matches'),
+        where('participants', 'array-contains', user.uid)
+      );
+      
+      const matchesSnapshot = await getDocs(matchesQuery);
+      const matches = [];
+
+      matchesSnapshot.docs.forEach(doc => {
+        const matchData = { id: doc.id, ...doc.data() };
+        
+        // Only include matches that are closed/full (have been joined) and are in the future
+        const matchDateTime = new Date(`${matchData.matchDate}T${matchData.startTime}`);
+        const now = new Date();
+        
+        // Include if future match and either:
+        // 1. Status is 'full' or 'closed' (confirmed matches)
+        // 2. User is a participant (they joined successfully)
+        if (matchDateTime > now && 
+            (matchData.status === 'full' || 
+             matchData.status === 'closed' || 
+             (matchData.participants && matchData.participants.includes(user.uid)))) {
+          matches.push(matchData);
+        }
+      });
+
+      // Also check matches created by user that are full
+      const createdMatchesQuery = query(
+        collection(db, 'matches'),
+        where('createdBy', '==', user.uid)
+      );
+      
+      const createdSnapshot = await getDocs(createdMatchesQuery);
+      createdSnapshot.docs.forEach(doc => {
+        const matchData = { id: doc.id, ...doc.data() };
+        
+        // Only include matches that are closed/full and are in the future
+        const matchDateTime = new Date(`${matchData.matchDate}T${matchData.startTime}`);
+        const now = new Date();
+        
+        // Include if future match and status is 'full' or 'closed' (confirmed matches)
+        if (matchDateTime > now && (matchData.status === 'full' || matchData.status === 'closed')) {
+          // Check if not already in the array (avoid duplicates)
+          if (!matches.find(m => m.id === matchData.id)) {
+            matches.push(matchData);
+          }
+        }
+      });
+
+      // Sort by date/time
+      matches.sort((a, b) => {
+        const dateA = new Date(`${a.matchDate}T${a.startTime}`);
+        const dateB = new Date(`${b.matchDate}T${b.startTime}`);
+        return dateA - dateB;
+      });
+
+      setUpcomingMatches(matches);
+    } catch (error) {
+      console.error('Error loading upcoming matches:', error);
+      setUpcomingMatches([]);
+    } finally {
+      setIsLoadingMatches(false);
+    }
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
-      loadUserPreferences()
-    }, [loadUserPreferences])
+      loadUserPreferences();
+      loadUpcomingMatches();
+    }, [loadUserPreferences, loadUpcomingMatches])
   )
+
+  const formatMatchDateTime = (matchDate, startTime) => {
+    try {
+      const date = new Date(`${matchDate}T${startTime}`);
+      const today = new Date();
+      const tomorrow = new Date(today);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      
+      const isToday = date.toDateString() === today.toDateString();
+      const isTomorrow = date.toDateString() === tomorrow.toDateString();
+      
+      if (isToday) {
+        return `Today, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      } else if (isTomorrow) {
+        return `Tomorrow, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      } else {
+        return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      }
+    } catch (error) {
+      return `${matchDate}, ${startTime}`;
+    }
+  };
+
+  const renderMatchItem = (match) => (
+    <TouchableOpacity 
+      key={match.id} 
+      style={styles.matchItem}
+      onPress={() => router.push(`/match-details/${match.id}`)}
+    >
+      <View style={styles.matchItemContent}>
+        <View style={styles.matchItemHeader}>
+          <View style={styles.matchTypeContainer}>
+            <Ionicons name="tennisball" size={16} color="#007AFF" />
+            <ThemedText style={styles.matchType}>
+              {match.matchType || 'Singles'}
+            </ThemedText>
+          </View>
+          <View style={styles.matchStatusBadge}>
+            <ThemedText style={styles.matchStatusText}>Confirmed</ThemedText>
+          </View>
+        </View>
+        
+        <ThemedText style={styles.matchLocation} numberOfLines={1}>
+          📍 {match.location}
+        </ThemedText>
+        
+        <View style={styles.matchDetails}>
+          <View style={styles.matchDetailItem}>
+            <Ionicons name="time-outline" size={14} color="#666" />
+            <ThemedText style={styles.matchDetailText}>
+              {formatMatchDateTime(match.matchDate, match.startTime)}
+            </ThemedText>
+          </View>
+          <View style={styles.matchDetailItem}>
+            <Ionicons name="people-outline" size={14} color="#666" />
+            <ThemedText style={styles.matchDetailText}>
+              {(match.participants?.length || 0) + 1} players
+            </ThemedText>
+          </View>
+        </View>
+      </View>
+      <Ionicons name="chevron-forward" size={20} color="#999" />
+    </TouchableOpacity>
+  );
 
   const renderQuickStats = () => (
     <View style={styles.statsContainer}>
@@ -113,7 +258,7 @@ const Home = () => {
                 <View style={styles.actionCardText}>
                   <ThemedText style={styles.actionCardTitle}>Create Match</ThemedText>
                   <ThemedText style={styles.actionCardDescription}>
-                    Host a new tennis match
+                    Host a new match
                   </ThemedText>
                 </View>
               </View>
@@ -141,19 +286,44 @@ const Home = () => {
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <ThemedText style={styles.sectionTitle}>Upcoming Matches</ThemedText>
-              <TouchableOpacity>
+              <TouchableOpacity onPress={() => router.push('/(tabs)/players?tab=games')}>
                 <ThemedText style={styles.seeAllButton}>See All</ThemedText>
               </TouchableOpacity>
             </View>
-            <View style={styles.matchCard}>
-              <View style={styles.emptyStateContainer}>
-                <Ionicons name="calendar-outline" size={40} color="#666" />
-                <ThemedText style={styles.emptyStateTitle}>No upcoming matches</ThemedText>
-                <ThemedText style={styles.emptyStateText}>
-                  Create or join a match to get started!
-                </ThemedText>
+            
+            {isLoadingMatches ? (
+              <View style={styles.matchCard}>
+                <View style={styles.emptyStateContainer}>
+                  <Ionicons name="refresh-outline" size={40} color="#666" />
+                  <ThemedText style={styles.emptyStateTitle}>Loading matches...</ThemedText>
+                </View>
               </View>
-            </View>
+            ) : upcomingMatches.length > 0 ? (
+              <View style={styles.matchesContainer}>
+                {upcomingMatches.slice(0, 3).map(renderMatchItem)}
+                {upcomingMatches.length > 3 && (
+                  <TouchableOpacity 
+                    style={styles.showMoreButton}
+                    onPress={() => router.push('/(tabs)/players?tab=games')}
+                  >
+                    <ThemedText style={styles.showMoreText}>
+                      +{upcomingMatches.length - 3} more matches
+                    </ThemedText>
+                    <Ionicons name="chevron-forward" size={16} color="#007AFF" />
+                  </TouchableOpacity>
+                )}
+              </View>
+            ) : (
+              <View style={styles.matchCard}>
+                <View style={styles.emptyStateContainer}>
+                  <Ionicons name="calendar-outline" size={40} color="#666" />
+                  <ThemedText style={styles.emptyStateTitle}>No upcoming matches</ThemedText>
+                  <ThemedText style={styles.emptyStateText}>
+                    Create or join a match to get started!
+                  </ThemedText>
+                </View>
+              </View>
+            )}
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -180,8 +350,8 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   logo: {
-    width: 80,  // Increased from 60
-    height: 80, // Increased from 60
+    width: 96,  // Increased for better visibility
+    height: 96, // Increased for better visibility
     resizeMode: 'contain',
   },
   welcomeText: {
@@ -305,5 +475,86 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     textAlign: 'center',
+  },
+  matchesContainer: {
+    backgroundColor: '#F8FDFF',
+    borderRadius: 16,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  matchItem: {
+    backgroundColor: '#fff',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  matchItemContent: {
+    flex: 1,
+  },
+  matchItemHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  matchTypeContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  matchType: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginLeft: 6,
+  },
+  matchStatusBadge: {
+    backgroundColor: '#E8F5E8',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  matchStatusText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#4CAF50',
+  },
+  matchLocation: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 8,
+  },
+  matchDetails: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  matchDetailItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  matchDetailText: {
+    fontSize: 12,
+    color: '#666',
+    marginLeft: 4,
+  },
+  showMoreButton: {
+    backgroundColor: '#F0F9FF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
+    gap: 4,
+  },
+  showMoreText: {
+    fontSize: 14,
+    color: '#007AFF',
+    fontWeight: '500',
   },
 });
