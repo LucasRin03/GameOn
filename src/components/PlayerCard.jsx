@@ -1,24 +1,47 @@
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 
 export default function PlayerCard({ user, onMessagePress }) {
+  const router = useRouter();
+
+  const handleProfilePress = () => {
+    router.push(`/player-profile/${user.id}`);
+  };
+
   return (
-    <TouchableOpacity style={styles.card} onPress={() => onMessagePress(user)} activeOpacity={0.85}>
-      <Image
-        source={user.profilePic}
-        style={styles.image}
-        contentFit="cover"
-        cache="force-cache"
-      />
-      <View style={styles.info}>
-        <Text style={styles.name}>{user.name}</Text>
-        <Text style={styles.meta}>
-          {user.location} • {user.skill}
-        </Text>
+    <View style={styles.card}>
+      <TouchableOpacity style={styles.cardContent} onPress={handleProfilePress} activeOpacity={0.7}>
+        <Image
+          source={user.profilePic}
+          style={styles.image}
+          contentFit="cover"
+          cache="force-cache"
+        />
+        <View style={styles.info}>
+          <Text style={styles.name}>{user.name}</Text>
+          <Text style={styles.meta}>
+            {user.location} • {user.skill}
+          </Text>
+        </View>
+      </TouchableOpacity>
+      
+      <View style={styles.actions}>
+        <TouchableOpacity 
+          style={styles.actionButton}
+          onPress={() => onMessagePress(user)}
+        >
+          <Ionicons name="chatbubble-outline" size={20} color="#007AFF" />
+        </TouchableOpacity>
+        <TouchableOpacity 
+          style={styles.actionButton}
+          onPress={handleProfilePress}
+        >
+          <Ionicons name="person-outline" size={20} color="#007AFF" />
+        </TouchableOpacity>
       </View>
-      <Ionicons name="chatbubble-outline" size={20} color="#007AFF" />
-    </TouchableOpacity>
+    </View>
   );
 }
 
@@ -32,6 +55,11 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderColor: "#ddd",
     borderWidth: 1,
+  },
+  cardContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
   },
   image: {
     width: 48,
@@ -50,5 +78,14 @@ const styles = StyleSheet.create({
     color: "#666",
     fontSize: 14,
     marginTop: 4,
+  },
+  actions: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  actionButton: {
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: "#F8FDFF",
   },
 });

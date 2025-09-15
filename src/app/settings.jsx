@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { doc, updateDoc, getDoc } from 'firebase/firestore';
+import { doc, updateDoc, getDoc, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
 import { Image as ExpoImage } from 'expo-image';
 import { signOut } from 'firebase/auth';
 
@@ -22,9 +22,28 @@ const Settings = () => {
   const { userData, setUserData } = useUser();
   const [uploading, setUploading] = useState(false);
   const [userProfile, setUserProfile] = useState(null);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
 
   useEffect(() => {
     loadUserProfile();
+    
+    // Set up real-time listener for friend requests
+    const setupListener = async () => {
+      const unsubscribe = await loadPendingRequestsCount();
+      return unsubscribe;
+    };
+
+    let unsubscribe;
+    setupListener().then(unsub => {
+      unsubscribe = unsub;
+    });
+
+    // Cleanup on unmount
+    return () => {
+      if (unsubscribe && typeof unsubscribe === 'function') {
+        unsubscribe();
+      }
+    };
   }, []);
 
   const loadUserProfile = async () => {
@@ -38,6 +57,33 @@ const Settings = () => {
       }
     } catch (error) {
       console.error('Error loading user profile:', error);
+    }
+  };
+
+  const loadPendingRequestsCount = async () => {
+    try {
+      const currentUserId = auth.currentUser?.uid;
+      if (!currentUserId) return;
+
+      // Set up real-time listener for pending friend requests
+      const requestsQuery = query(
+        collection(db, 'friendships'),
+        where('users', 'array-contains', currentUserId),
+        where('status', '==', 'pending')
+      );
+      
+      const unsubscribe = onSnapshot(requestsQuery, (snapshot) => {
+        const incomingRequests = snapshot.docs
+          .map(doc => doc.data())
+          .filter(request => request.requestedBy !== currentUserId); // Only incoming requests
+
+        setPendingRequestsCount(incomingRequests.length);
+      });
+
+      // Return unsubscribe function for cleanup
+      return unsubscribe;
+    } catch (error) {
+      console.error('Error loading pending requests count:', error);
     }
   };
 
@@ -78,16 +124,28 @@ const Settings = () => {
     try {
       setUploading(true);
       console.log("Starting upload process for:", uri);
+      console.log("User authenticated:", auth.currentUser.uid);
+      console.log("Storage bucket:", storage.app.options.storageBucket);
+      
+      // Test if we can create a reference
+      const imageRef = ref(storage, `profilePictures/${auth.currentUser.uid}.jpg`);
+      console.log("Storage reference created:", imageRef.fullPath);
+      console.log("Storage reference bucket:", imageRef.bucket);
       
       const response = await fetch(uri);
       const blob = await response.blob();
-      console.log("Blob created successfully");
+      console.log("Blob created successfully, size:", blob.size, "type:", blob.type);
 
-      const imageRef = ref(storage, `profilePictures/${auth.currentUser.uid}.jpg`);
-      console.log("Storage reference created:", imageRef.fullPath);
+      // Add metadata to help with upload
+      const metadata = {
+        contentType: 'image/jpeg',
+        customMetadata: {
+          'userId': auth.currentUser.uid
+        }
+      };
       
-      console.log("Attempting to upload blob...");
-      await uploadBytes(imageRef, blob);
+      console.log("Attempting to upload blob with metadata...");
+      await uploadBytes(imageRef, blob, metadata);
       console.log("Upload successful, getting download URL...");
       
       const downloadURL = await getDownloadURL(imageRef);
@@ -111,9 +169,24 @@ const Settings = () => {
       console.error("Upload error details:", {
         code: error.code,
         message: error.message,
-        fullError: error
+        name: error.name,
+        fullError: error,
+        serverResponse: error.serverResponse
       });
-      Alert.alert("Upload Error", `Failed to upload profile photo: ${error.message}`);
+      
+      // More specific error messages
+      let errorMessage = "Failed to upload profile photo";
+      if (error.code === 'storage/unauthorized') {
+        errorMessage = "Permission denied. Please check Firebase Storage rules.";
+      } else if (error.code === 'storage/unknown') {
+        errorMessage = "Network error or storage configuration issue. Check your internet connection and Firebase setup.";
+      } else if (error.code === 'storage/quota-exceeded') {
+        errorMessage = "Storage quota exceeded. Please contact support.";
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+      
+      Alert.alert("Upload Error", errorMessage);
     } finally {
       setUploading(false);
     }
@@ -225,6 +298,38 @@ const Settings = () => {
               </TouchableOpacity>
             ))}
           </View>
+        </View>
+
+        <View style={styles.section}>
+          <ThemedText style={styles.sectionTitle}>Social</ThemedText>
+          <Spacer height={16} />
+          <TouchableOpacity
+            style={styles.socialButton}
+            onPress={() => router.push('/friend-requests')}
+          >
+            <View style={styles.socialButtonContent}>
+              <View style={styles.socialIconContainer}>
+                <Ionicons name="people-outline" size={24} color="#007AFF" />
+                {pendingRequestsCount > 0 && (
+                  <View style={styles.notificationBadge}>
+                    <ThemedText style={styles.notificationBadgeText}>
+                      {pendingRequestsCount > 9 ? '9+' : pendingRequestsCount}
+                    </ThemedText>
+                  </View>
+                )}
+              </View>
+              <View style={styles.socialButtonText}>
+                <ThemedText style={styles.socialButtonTitle}>Friend Requests</ThemedText>
+                <ThemedText style={styles.socialButtonDescription}>
+                  {pendingRequestsCount > 0 
+                    ? `${pendingRequestsCount} pending request${pendingRequestsCount !== 1 ? 's' : ''}`
+                    : 'Manage pending friend requests'
+                  }
+                </ThemedText>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="#007AFF" />
+          </TouchableOpacity>
         </View>
 
         <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
@@ -371,6 +476,55 @@ const styles = StyleSheet.create({
   },
   themeTextActive: {
     color: '#fff',
+  },
+  socialButton: {
+    backgroundColor: '#F8FDFF',
+    borderRadius: 12,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  socialButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  socialButtonText: {
+    marginLeft: 12,
+    flex: 1,
+  },
+  socialButtonTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 2,
+  },
+  socialButtonDescription: {
+    fontSize: 14,
+    color: '#666',
+  },
+  socialIconContainer: {
+    position: 'relative',
+  },
+  notificationBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    backgroundColor: '#FF3B30',
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  notificationBadgeText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: 'bold',
   },
   logoutButton: {
     backgroundColor: '#ff3b30',

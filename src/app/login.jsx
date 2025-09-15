@@ -20,6 +20,10 @@ const LoginScreen = () => {
 
   const handleLogin = async () => {
     try {
+      console.log('🔐 Login attempt started');
+      console.log('📧 Identifier:', identifier);
+      console.log('🔑 Password length:', password.length);
+      
       if (!identifier.trim() || !password.trim()) {
         Alert.alert('Login Failed', 'Please enter both username/email and password');
         return;
@@ -29,6 +33,7 @@ const LoginScreen = () => {
       
       // If the identifier is not an email, try to find the user by username
       if (!identifier.includes('@')) {
+        console.log('👤 Attempting username login');
         const usersRef = collection(db, 'users');
         // Get all users with username matching case-insensitive
         const q = query(
@@ -37,6 +42,7 @@ const LoginScreen = () => {
           where('username', '<=', identifier.toLowerCase() + '\uf8ff')
         );
         const querySnapshot = await getDocs(q);
+        console.log('📊 Username query results:', querySnapshot.docs.length, 'users found');
         
         // Find exact match ignoring case
         const userDoc = querySnapshot.docs.find(
@@ -44,21 +50,36 @@ const LoginScreen = () => {
         );
         
         if (!userDoc) {
+          console.log('❌ Username not found in database');
           Alert.alert('Login Failed', 'Username not found');
           return;
         }
         
         email = userDoc.data().email;
+        console.log('✅ Username found, using email:', email);
+      } else {
+        console.log('📧 Attempting email login');
       }
 
+      console.log('🔥 Attempting Firebase authentication');
       await signInWithEmailAndPassword(auth, email, password);
+      console.log('✅ Login successful');
       router.replace("/");
     } catch (error) {
-      console.error('Login error:', error);
+      console.error('❌ Login error details:', {
+        code: error.code,
+        message: error.message,
+        stack: error.stack
+      });
+      
       if (error.code === 'auth/invalid-credential' || error.code === 'auth/invalid-email') {
         Alert.alert('Login Failed', 'Invalid username/email or password');
+      } else if (error.code === 'auth/network-request-failed') {
+        Alert.alert('Connection Error', 'Please check your internet connection and try again.');
+      } else if (error.code === 'auth/too-many-requests') {
+        Alert.alert('Too Many Attempts', 'Too many failed login attempts. Please try again later.');
       } else {
-        Alert.alert('Login Failed', 'An error occurred. Please try again.');
+        Alert.alert('Login Failed', `Error: ${error.code || error.message}`);
       }
     }
   };

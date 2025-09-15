@@ -20,6 +20,7 @@ import { GOOGLE_PLACES_API_KEY } from '../utils/config'
 import { auth, db } from '../utils/firebaseConfig'
 import { addDoc, collection } from 'firebase/firestore'
 import { doc, getDoc } from 'firebase/firestore';
+import { canCreateMatch, getMatchLimitMessage } from '../utils/matchLimits';
 
 import ThemedView from "../components/ThemedView"
 import ThemedText from "../components/ThemedText"
@@ -71,6 +72,8 @@ const CreateMatch = () => {
   })
   const [equipmentNotes, setEquipmentNotes] = useState('')  // New state for equipment notes
   const [isCreating, setIsCreating] = useState(false)
+  const [canAccessCreate, setCanAccessCreate] = useState(true)
+  const [limitMessage, setLimitMessage] = useState('')
 
   useEffect(() => {
     (async () => {
@@ -92,6 +95,15 @@ const CreateMatch = () => {
           console.log('Error getting initial location:', error)
         }
       }
+
+      // Check weekly match limit access
+      const user = auth.currentUser;
+      if (user) {
+        const canCreate = await canCreateMatch(user.uid);
+        const limitInfo = await getMatchLimitMessage(user.uid);
+        setCanAccessCreate(canCreate);
+        setLimitMessage(limitInfo);
+      }
     })()
   }, [])
 
@@ -99,8 +111,24 @@ const CreateMatch = () => {
     if (Platform.OS === 'android') {
       setShowDatePicker(false)
     }
+    
     if (selectedDate) {
       setMatchDate(selectedDate)
+      
+      // If selected date is today, ensure start time is in the future
+      const today = new Date()
+      const isToday = selectedDate.toDateString() === today.toDateString()
+      
+      if (isToday) {
+        const currentTime = new Date()
+        const minStartTime = new Date(currentTime.getTime() + 60 * 60 * 1000) // 1 hour from now
+        const roundedMinTime = roundToNearestHalfHour(minStartTime)
+        
+        if (startTime <= currentTime) {
+          setStartTime(roundedMinTime)
+          setEndTime(new Date(roundedMinTime.getTime() + 60 * 60 * 1000)) // 1 hour duration
+        }
+      }
     }
   }
 
@@ -217,8 +245,17 @@ const CreateMatch = () => {
       return false
     }
 
-    if (matchDate < new Date()) {
-      Alert.alert('Invalid Date', 'Please select a future date for the match.')
+    // More precise date validation - check if combined datetime is in the future
+    const combinedDateTime = new Date(
+      matchDate.getFullYear(),
+      matchDate.getMonth(),
+      matchDate.getDate(),
+      startTime.getHours(),
+      startTime.getMinutes()
+    );
+    
+    if (combinedDateTime <= new Date()) {
+      Alert.alert('Invalid Time', 'Please select a future date and time for the match.')
       return false
     }
 
@@ -257,20 +294,45 @@ const CreateMatch = () => {
       const userDocRef = doc(db, 'users', user.uid);
       const userSnapshot = await getDoc(userDocRef);
   
-      let creatorName = '';
-      if (userSnapshot.exists()) {
-        const userData = userSnapshot.data();
-        creatorName = userData.username || userData.displayName || '';
-      }
-  
-      const matchData = {
-        createdBy: user.uid,
-        creatorName,
-        matchDate: matchDate.toISOString(),
-        startTime: startTime.toISOString(),
-        endTime: endTime.toISOString(),
-        location,
-        locationCoords,
+        let creatorName = '';
+        if (userSnapshot.exists()) {
+          const userData = userSnapshot.data();
+          creatorName = userData.username || userData.displayName || '';
+        }
+
+        // Combine date and time properly to avoid timezone issues
+        console.log('📅 Date selected:', matchDate.toDateString());
+        console.log('⏰ Start time selected:', startTime.toTimeString());
+        
+        const combinedStartDateTime = new Date(
+          matchDate.getFullYear(),
+          matchDate.getMonth(),
+          matchDate.getDate(),
+          startTime.getHours(),
+          startTime.getMinutes()
+        );
+        
+        const combinedEndDateTime = new Date(
+          matchDate.getFullYear(),
+          matchDate.getMonth(),
+          matchDate.getDate(),
+          endTime.getHours(),
+          endTime.getMinutes()
+        );
+        
+        console.log('🔗 Combined start datetime:', combinedStartDateTime.toString());
+        console.log('💾 Will store as ISO:', combinedStartDateTime.toISOString());
+
+        const matchData = {
+          createdBy: user.uid,
+          creatorName,
+          matchDate: matchDate.toISOString(),
+          startTime: combinedStartDateTime.toISOString(),
+          endTime: combinedEndDateTime.toISOString(),
+          location,
+          createdAt: new Date().toISOString(), // For weekly limit tracking
+          status: 'open', // New matches start as open
+          locationCoords,
         skillLevel,
         playersNeeded,
         courtType,
@@ -353,13 +415,13 @@ const CreateMatch = () => {
               key={type}
               style={[
                 styles.courtTypeButton,
-                courtType === type && styles.courtTypeButtonActive
+                matchType === type && styles.courtTypeButtonActive
               ]}
-              onPress={() => setCourtType(type)}
+              onPress={() => setMatchType(type)}
             >
               <ThemedText style={[
                 styles.courtTypeText,
-                courtType === type && styles.courtTypeTextActive
+                matchType === type && styles.courtTypeTextActive
               ]}>
                 {type.charAt(0).toUpperCase() + type.slice(1)}
               </ThemedText>
@@ -493,6 +555,51 @@ const CreateMatch = () => {
     )},
   ];
 
+  // If user has reached weekly limit, show blocked access screen
+  if (!canAccessCreate) {
+    return (
+      <ThemedView style={styles.container}>
+        <View style={styles.blockedContainer}>
+          <View style={styles.blockedIconContainer}>
+            <Ionicons name="calendar-outline" size={64} color="#FF5252" />
+          </View>
+          
+          <ThemedText style={styles.blockedTitle}>
+            Weekly Limit Reached
+          </ThemedText>
+          
+          <ThemedText style={styles.blockedMessage}>
+            {limitMessage}
+          </ThemedText>
+          
+          <View style={styles.blockedInfoContainer}>
+            <Ionicons name="information-circle-outline" size={20} color="#9E9E9E" />
+            <ThemedText style={styles.blockedInfoText}>
+              You can create up to 3 matches per week to maintain fair gameplay for all users.
+            </ThemedText>
+          </View>
+          
+          <View style={styles.blockedResetContainer}>
+            <Ionicons name="refresh-outline" size={20} color="#007AFF" />
+            <ThemedText style={styles.blockedResetText}>
+              Your limit will reset on Monday
+            </ThemedText>
+          </View>
+          
+          <TouchableOpacity 
+            style={styles.backButton}
+            onPress={() => router.back()}
+          >
+            <Ionicons name="arrow-back" size={20} color="#007AFF" />
+            <ThemedText style={styles.backButtonText}>
+              Go Back
+            </ThemedText>
+          </TouchableOpacity>
+        </View>
+      </ThemedView>
+    );
+  }
+
   return (
     <ThemedView style={styles.container}>
       <FlatList
@@ -590,9 +697,15 @@ const CreateMatch = () => {
               display="spinner" // Use spinner for modal display on iOS
               onChange={handleDateChange}
               minimumDate={(() => {
-                const tomorrow = new Date();
-                tomorrow.setDate(tomorrow.getDate() + 1);
-                return tomorrow;
+                const today = new Date();
+                // Allow today if there's still time, otherwise tomorrow
+                const currentHour = today.getHours();
+                if (currentHour >= 22) { // After 10 PM, start from tomorrow
+                  const tomorrow = new Date();
+                  tomorrow.setDate(tomorrow.getDate() + 1);
+                  return tomorrow;
+                }
+                return today;
               })()}
               maximumDate={(() => {
                 const oneMonthLater = new Date();
@@ -944,6 +1057,79 @@ const styles = StyleSheet.create({
     color: 'white',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  // Blocked access styles
+  blockedContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 40,
+  },
+  blockedIconContainer: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: '#FFF0F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 24,
+  },
+  blockedTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#FF5252',
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+  blockedMessage: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 24,
+    lineHeight: 22,
+  },
+  blockedInfoContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: '#F8F9FA',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 16,
+    width: '100%',
+  },
+  blockedInfoText: {
+    fontSize: 14,
+    color: '#666',
+    marginLeft: 12,
+    flex: 1,
+    lineHeight: 20,
+  },
+  blockedResetContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 32,
+  },
+  blockedResetText: {
+    fontSize: 14,
+    color: '#007AFF',
+    marginLeft: 8,
+    fontWeight: '500',
+  },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EBF4FF',
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#007AFF',
+  },
+  backButtonText: {
+    color: '#007AFF',
+    fontSize: 16,
+    fontWeight: '600',
+    marginLeft: 8,
   },
   // Modal styles
   centeredView: {

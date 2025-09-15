@@ -1,8 +1,8 @@
-import { initializeApp, getApps, getApp } from "firebase/app";
-import { getAuth } from "firebase/auth"; 
-import { getFirestore } from "firebase/firestore";
-import { getStorage } from "firebase/storage";
-import { getAnalytics, isSupported } from "firebase/analytics";
+import { initializeApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
+import { getAnalytics, isSupported } from 'firebase/analytics';
 
 import {
   FIREBASE_API_KEY,
@@ -24,20 +24,18 @@ const firebaseConfig = {
   measurementId: FIREBASE_MEASUREMENT_ID
 };
 
-const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
 
+// Initialize services
 const auth = getAuth(app);
 const db = getFirestore(app);
 const storage = getStorage(app);
 
-let analytics;
-if (isSupported()) {
-  try {
-    analytics = getAnalytics(app);
-  } catch (error) {
-    console.warn("Analytics initialization failed:", error);
-  }
+let analytics = null;
+if (typeof window !== 'undefined' && isSupported()) {
+  analytics = getAnalytics(app);
 }
 
-export { auth, db, analytics, storage };
+export { auth, db, storage, analytics };
 

@@ -11,7 +11,7 @@ import {
   FlatList,
   useColorScheme,
 } from 'react-native';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { auth, db } from '../utils/firebaseConfig';
 import { doc, setDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import ThemedText from '../components/ThemedText';
@@ -74,7 +74,13 @@ const RegisterScreen = () => {
       }
 
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      
+      // Update the user's display name in Firebase Auth
+      await updateProfile(userCredential.user, {
+        displayName: username
+      });
 
+      // Create user document in Firestore
       await setDoc(doc(db, 'users', userCredential.user.uid), {
         username: username.toLowerCase(),
         displayName: username,
@@ -89,15 +95,11 @@ const RegisterScreen = () => {
         [{ text: "OK", onPress: () => router.replace("/onboarding") }]
       );
     } catch (error) {
-      if (error.code === 'auth/email-already-in-use') {
-        Alert.alert("Registration Failed", "This email is already registered");
-      } else if (error.code === 'auth/invalid-email') {
-        Alert.alert("Registration Failed", "Please enter a valid email address");
-      } else if (error.code === 'auth/weak-password') {
-        Alert.alert("Registration Failed", "Password should be at least 6 characters");
-      } else {
-        Alert.alert("Registration Failed", "An error occurred. Please try again.");
-      }
+      console.error('Registration error:', error);
+      Alert.alert(
+        "Registration Failed",
+        error.message || "Failed to create account. Please try again."
+      );
     }
   };
 

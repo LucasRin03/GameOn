@@ -25,7 +25,7 @@ const formatName = (name) => {
       .join(" ");
   };
 
-const ChatCard = ({ user, lastMessage, timestamp, onMessagePress }) => {
+const ChatCard = ({ user, lastMessage, timestamp, onMessagePress, isFriend = false }) => {
   const fallbackPic = `https://i.pravatar.cc/100?u=${user.id || "default"}`;
   const profileSource =
     typeof user.profilePic === "string"
@@ -38,14 +38,32 @@ const ChatCard = ({ user, lastMessage, timestamp, onMessagePress }) => {
     <TouchableOpacity style={styles.card} onPress={() => onMessagePress(user)}>
       <Image source={profileSource} style={styles.avatar} />
       <View style={styles.info}>
-        <Text style={styles.name}>{formatName(user.name)}</Text>
-        <Text style={styles.message} numberOfLines={1}>
-          {lastMessage || "Start chatting!"}
+        <View style={styles.nameContainer}>
+          <Text style={styles.name}>{formatName(user.name)}</Text>
+          {isFriend && (
+            <View style={styles.friendBadge}>
+              <Text style={styles.friendBadgeText}>Friend</Text>
+            </View>
+          )}
+        </View>
+        <Text style={[styles.message, isFriend && styles.friendMessage]} numberOfLines={1}>
+          {lastMessage || (isFriend ? "Tap to start chatting" : "Start chatting!")}
         </Text>
       </View>
       <View style={styles.meta}>
-        <Text style={styles.time}>{formatTimeAgo(timestamp)}</Text>
-        <Ionicons name="chatbubble-outline" size={20} color="#007AFF" />
+        {!isFriend && <Text style={styles.time}>{formatTimeAgo(timestamp)}</Text>}
+        <View style={[styles.iconContainer, isFriend && styles.friendIconContainer]}>
+          <Ionicons 
+            name={isFriend ? "paper-plane-outline" : "chatbubble-outline"} 
+            size={isFriend ? 18 : 20} 
+            color="#007AFF" 
+          />
+        </View>
+        {isFriend && (
+          <Text style={styles.friendStatus}>
+            {timestamp ? formatTimeAgo(timestamp) : "Tap to chat"}
+          </Text>
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -57,35 +75,92 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: "row",
     backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: 10,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
     alignItems: "center",
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: '#F0F0F0',
   },
   avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    marginRight: 12,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    marginRight: 16,
+    borderWidth: 2,
+    borderColor: '#F0F0F0',
   },
   info: {
     flex: 1,
+    paddingRight: 12,
+  },
+  nameContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 2,
   },
   name: {
-    fontWeight: "bold",
+    fontWeight: "600",
     fontSize: 16,
+    color: "#1a1a1a",
+    flex: 1,
+  },
+  friendBadge: {
+    backgroundColor: '#007AFF',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    marginLeft: 8,
+  },
+  friendBadgeText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '600',
   },
   message: {
     fontSize: 14,
     color: "#666",
     marginTop: 2,
+    lineHeight: 18,
+  },
+  friendMessage: {
+    color: "#007AFF",
+    fontWeight: "500",
   },
   meta: {
-    alignItems: "flex-end",
-    gap: 4,
+    alignItems: "center",
+    gap: 6,
+    minWidth: 60,
   },
   time: {
     fontSize: 12,
     color: "#999",
+    textAlign: "center",
+  },
+  iconContainer: {
+    padding: 8,
+    borderRadius: 20,
+    backgroundColor: '#F8FDFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 36,
+    minHeight: 36,
+  },
+  friendIconContainer: {
+    backgroundColor: '#EBF4FF',
+    borderWidth: 1,
+    borderColor: '#007AFF',
+  },
+  friendStatus: {
+    fontSize: 11,
+    color: "#007AFF",
+    fontWeight: "500",
+    textAlign: "center",
+    marginTop: 2,
   },
 });

@@ -15,7 +15,7 @@ import {
 } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
-import { collection, addDoc, query, orderBy, getDocs } from 'firebase/firestore'
+import { collection, addDoc, query, orderBy, getDocs, where, increment, doc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore'
 import { db, auth } from '../../utils/firebaseConfig'
 import * as ImagePicker from 'expo-image-picker'
 
@@ -30,6 +30,7 @@ const Communities = () => {
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showFilterModal, setShowFilterModal] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+  const [activeTab, setActiveTab] = useState('all') // Add activeTab state
   const [filters, setFilters] = useState({
     sport: 'All Sports',
     location: 'All Locations',
@@ -37,6 +38,10 @@ const Communities = () => {
     privacy: 'All',
     sortBy: 'Newest'
   })
+  // Add new state for tracking join requests
+  const [joinRequests, setJoinRequests] = useState({})
+  // Add new state for tracking memberships
+  const [memberships, setMemberships] = useState({})
   const [selectedSport, setSelectedSport] = useState('All Sports')
   const [showFilters, setShowFilters] = useState(false)
   const [formData, setFormData] = useState({
@@ -100,9 +105,32 @@ const Communities = () => {
     )?.[0]
   }
 
-  // Add useEffect to fetch communities on mount
+  // Add new function to fetch user's memberships and requests
+  const fetchUserStatus = async () => {
+    try {
+      const user = auth.currentUser;
+      if (!user) return;
+
+      // Fetch memberships
+      const membershipRef = collection(db, 'memberships');
+      const membershipQuery = query(membershipRef, where('userId', '==', user.uid));
+      const membershipSnapshot = await getDocs(membershipQuery);
+      
+      const membershipData = {};
+      membershipSnapshot.forEach((doc) => {
+        membershipData[doc.data().communityId] = doc.data().status; // 'member' or 'pending'
+      });
+      
+      setMemberships(membershipData);
+    } catch (error) {
+      console.error('Error fetching user status:', error);
+    }
+  };
+
+  // Update useEffect to fetch user status
   useEffect(() => {
     fetchCommunities()
+    fetchUserStatus()
   }, [])
 
   // Fetch communities from Firestore
@@ -126,9 +154,16 @@ const Communities = () => {
     }
   }
 
-  // Modified filter function for region-based location matching
+  // Modified filter function to handle My Communities tab
   const filterCommunities = () => {
     let filtered = [...communities]
+    
+    // First filter by tab
+    if (activeTab === 'my') {
+      filtered = filtered.filter(community => 
+        memberships[community.id] === 'member' || community.createdBy === auth.currentUser?.uid
+      )
+    }
     
     // Apply search filter
     if (searchQuery.trim()) {
@@ -202,7 +237,7 @@ const Communities = () => {
   // Update filtered results when search or filters change
   useEffect(() => {
     filterCommunities()
-  }, [searchQuery, filters, communities])
+  }, [searchQuery, filters, communities, activeTab]) // Added activeTab to dependency array
 
   // Handle image picking
   const handleImagePick = async () => {
@@ -247,7 +282,22 @@ const Communities = () => {
         members: [user.uid]
       }
 
+      // Create the community
       const docRef = await addDoc(collection(db, 'communities'), communityData)
+      
+      // Create membership document for the creator
+      await addDoc(collection(db, 'memberships'), {
+        userId: user.uid,
+        communityId: docRef.id,
+        status: 'member',
+        createdAt: new Date().toISOString()
+      });
+
+      // Update local memberships state
+      setMemberships(prev => ({
+        ...prev,
+        [docRef.id]: 'member'
+      }));
       
       Alert.alert(
         'Success',
@@ -276,51 +326,174 @@ const Communities = () => {
     }
   }
 
-  // Render a community card
-  const renderCommunityCard = ({ item }) => {
-    const isCreator = item.createdBy === auth.currentUser?.uid;
-    const renderJoinButton = () => {
-      if (isCreator) {
-        return null; // Don't show join button for creator
+  // Add function to handle join/request
+  const handleJoinCommunity = async (communityId, isPrivate) => {
+    try {
+      const user = auth.currentUser;
+      if (!user) {
+        Alert.alert('Error', 'You must be logged in to join communities');
+      return;
+    }
+
+      const membershipRef = collection(db, 'memberships');
+      const status = isPrivate ? 'pending' : 'member';
+      
+      // Add membership document
+      await addDoc(membershipRef, {
+        userId: user.uid,
+        communityId: communityId,
+        status: status,
+        createdAt: new Date().toISOString()
+      });
+
+      // If private, create notification for admin
+      if (isPrivate) {
+        const notificationRef = collection(db, 'notifications');
+        await addDoc(notificationRef, {
+          type: 'join_request',
+          communityId: communityId,
+          userId: user.uid,
+          status: 'pending',
+          createdAt: new Date().toISOString()
+        });
+
+        Alert.alert(
+          'Request Sent',
+          'Your request to join has been sent to the community admin.'
+        );
+      } else {
+        // For public communities, update member count
+        const communityRef = doc(db, 'communities', communityId);
+        await updateDoc(communityRef, {
+          memberCount: increment(1)
+        });
+
+        Alert.alert(
+          'Success',
+          'You have successfully joined the community!'
+        );
       }
 
-      if (item.isPrivate) {
+      // Update local state
+      setMemberships(prev => ({
+        ...prev,
+        [communityId]: status
+      }));
+
+      // Refresh communities to update member count
+      fetchCommunities();
+    } catch (error) {
+      console.error('Error joining community:', error);
+      Alert.alert('Error', 'Failed to join community. Please try again.');
+    }
+  };
+
+  // Add handleLeaveCommunity function
+  const handleLeaveCommunity = async (communityId) => {
+    try {
+      const user = auth.currentUser;
+      if (!user) {
+        Alert.alert('Error', 'You must be logged in to leave communities');
+        return;
+      }
+
+      // Find the membership document
+      const membershipRef = collection(db, 'memberships');
+      const membershipQuery = query(
+        membershipRef,
+        where('userId', '==', user.uid),
+        where('communityId', '==', communityId),
+        where('status', '==', 'member')
+      );
+
+      const membershipSnapshot = await getDocs(membershipQuery);
+      if (!membershipSnapshot.empty) {
+        // Delete the membership document
+        const membershipDoc = membershipSnapshot.docs[0];
+        await deleteDoc(doc(db, 'memberships', membershipDoc.id));
+
+        // Update community member count
+        const communityRef = doc(db, 'communities', communityId);
+        await updateDoc(communityRef, {
+          memberCount: increment(-1)
+        });
+
+        // Update local state to remove membership
+        setMemberships(prev => {
+          const updated = { ...prev };
+          delete updated[communityId];
+          return updated;
+        });
+
+        // Refresh communities to update member count
+        fetchCommunities();
+      }
+    } catch (error) {
+      console.error('Error leaving community:', error);
+      Alert.alert('Error', 'Failed to leave community. Please try again.');
+    }
+  };
+
+  // Update the renderCommunityCard function
+  const renderCommunityCard = ({ item }) => {
+    const isCreator = item.createdBy === auth.currentUser?.uid;
+    const membershipStatus = memberships[item.id];
+
+    const handleCardPress = () => {
+      if (membershipStatus === 'member' || isCreator) {
+        router.push(`/community/${item.id}`);
+      }
+    };
+
+    const renderJoinButton = (item) => {
+      const isCreator = item.createdBy === auth.currentUser?.uid;
+      const membershipStatus = memberships[item.id];
+
+      if (isCreator) {
+        return null;
+      }
+
+      if (membershipStatus === 'member') {
         return (
           <TouchableOpacity 
-            style={[styles.joinButton, styles.requestButton]}
+            style={styles.joinedButton}
             onPress={() => {
               Alert.alert(
-                'Request to Join',
-                'Would you like to send a request to join this community?',
+                'Leave Community',
+                'Are you sure you want to leave this community?',
                 [
                   {
                     text: 'Cancel',
-                    style: 'cancel',
+                    style: 'cancel'
                   },
                   {
-                    text: 'Send Request',
-                    onPress: () => {
-                      // TODO: Implement join request logic
-                      Alert.alert('Request Sent', 'Your request to join has been sent to the community admin.');
-                    },
-                  },
+                    text: 'Leave',
+                    style: 'destructive',
+                    onPress: () => handleLeaveCommunity(item.id)
+                  }
                 ]
               );
             }}
           >
-            <Ionicons name="mail-outline" size={16} color="#007AFF" />
-            <ThemedText style={styles.requestButtonText}>Request to Join</ThemedText>
+            <Ionicons name="checkmark-circle" size={16} color="#4CAF50" />
+            <ThemedText style={styles.joinedButtonText}>Joined</ThemedText>
           </TouchableOpacity>
+        );
+      }
+
+      if (membershipStatus === 'pending') {
+        return (
+          <View style={styles.pendingButton}>
+            <Ionicons name="time" size={16} color="#FFA000" />
+            <ThemedText style={styles.pendingButtonText}>Pending</ThemedText>
+          </View>
         );
       }
 
       return (
         <TouchableOpacity 
           style={[styles.joinButton, styles.joinNowButton]}
-          onPress={() => {
-            // TODO: Implement join logic
-            Alert.alert('Success', 'You have joined the community!');
-          }}
+          onPress={() => handleJoinCommunity(item.id, item.isPrivate)}
         >
           <Ionicons name="enter-outline" size={16} color="#fff" />
           <ThemedText style={styles.joinNowButtonText}>Join Now</ThemedText>
@@ -330,8 +503,12 @@ const Communities = () => {
 
     return (
       <TouchableOpacity 
-        style={styles.communityCard}
-        onPress={() => router.push(`/community/${item.id}`)}
+        style={[
+          styles.communityCard,
+          (membershipStatus === 'member' || isCreator) && styles.activeCommunityCard
+        ]}
+        onPress={handleCardPress}
+        activeOpacity={membershipStatus === 'member' || isCreator ? 0.2 : 1}
       >
         <View style={styles.communityHeader}>
           {item.imageUrl ? (
@@ -348,7 +525,7 @@ const Communities = () => {
             <ThemedText style={styles.communityName}>{item.name}</ThemedText>
             <ThemedText style={styles.communityType}>{item.sport || 'All Sports'}</ThemedText>
           </View>
-          {renderJoinButton()}
+          {renderJoinButton(item)}
         </View>
         <ThemedText style={styles.communityDescription} numberOfLines={2}>
           {item.description}
@@ -392,24 +569,24 @@ const Communities = () => {
         <View style={styles.filterSection}>
           <ThemedText style={styles.filterTitle}>{title}</ThemedText>
           <TouchableOpacity
-            style={[
+              style={[
               styles.allLocationsButton,
               currentValue === 'All Locations' && styles.allLocationsButtonActive
-            ]}
+              ]}
             onPress={() => onSelect('All Locations')}
-          >
+            >
             <Ionicons 
               name="location" 
               size={20} 
               color={currentValue === 'All Locations' ? '#fff' : '#007AFF'} 
             />
-            <ThemedText style={[
+              <ThemedText style={[
               styles.allLocationsText,
               currentValue === 'All Locations' && styles.allLocationsTextActive
-            ]}>
+              ]}>
               All Locations
-            </ThemedText>
-          </TouchableOpacity>
+              </ThemedText>
+            </TouchableOpacity>
 
           {Object.entries(locationGroups).map(([region, locations]) => (
             <TouchableOpacity
@@ -427,12 +604,12 @@ const Communities = () => {
                     size={16} 
                     color={currentValue === region ? '#fff' : '#007AFF'} 
                   />
-                  <ThemedText style={[
+              <ThemedText style={[
                     styles.regionText,
                     currentValue === region && styles.regionTextActive
-                  ]}>
+              ]}>
                     {region}
-                  </ThemedText>
+              </ThemedText>
                 </View>
               <ThemedText style={[
                   styles.regionAreaText,
@@ -453,7 +630,7 @@ const Communities = () => {
         <ThemedText style={styles.filterTitle}>{title}</ThemedText>
         <View style={styles.filterOptionsContainer}>
           {options.map((option) => (
-            <TouchableOpacity
+        <TouchableOpacity
               key={option}
               style={[
                 styles.filterOption,
@@ -467,7 +644,7 @@ const Communities = () => {
               ]}>
                 {option}
               </ThemedText>
-            </TouchableOpacity>
+        </TouchableOpacity>
           ))}
         </View>
       </View>
@@ -488,7 +665,7 @@ const Communities = () => {
             onChangeText={setSearchQuery}
           />
           {searchQuery ? (
-            <TouchableOpacity 
+            <TouchableOpacity
               onPress={() => setSearchQuery('')}
               style={styles.clearButton}
             >
@@ -522,7 +699,47 @@ const Communities = () => {
         </TouchableOpacity>
       </View>
 
-      {/* Remove the active filters ScrollView */}
+      {/* Add Tab Switcher */}
+      <View style={styles.tabContainer}>
+        <View style={styles.tabWrapper}>
+          <TouchableOpacity 
+            style={[styles.tab, activeTab === 'all' && styles.activeTab]}
+            onPress={() => setActiveTab('all')}
+          >
+            <Ionicons 
+              name="globe-outline" 
+              size={20} 
+              color={activeTab === 'all' ? '#007AFF' : '#666'} 
+              style={styles.tabIcon}
+            />
+            <ThemedText style={[styles.tabText, activeTab === 'all' && styles.activeTabText]}>
+              All Communities
+            </ThemedText>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={[styles.tab, activeTab === 'my' && styles.activeTab]}
+            onPress={() => setActiveTab('my')}
+          >
+            <Ionicons 
+              name="people-outline" 
+              size={20} 
+              color={activeTab === 'my' ? '#007AFF' : '#666'} 
+              style={styles.tabIcon}
+            />
+            <ThemedText style={[styles.tabText, activeTab === 'my' && styles.activeTabText]}>
+              My Communities
+            </ThemedText>
+          </TouchableOpacity>
+        </View>
+        <View style={styles.tabIndicatorContainer}>
+          <View 
+            style={[
+              styles.tabIndicator, 
+              { transform: [{ translateX: activeTab === 'my' ? '100%' : '0%' }] }
+            ]} 
+          />
+        </View>
+      </View>
 
       <FlatList
         data={filteredCommunities}
@@ -536,9 +753,9 @@ const Communities = () => {
       />
 
       {/* Filter Modal */}
-      <Modal
+            <Modal
         visible={showFilterModal}
-        animationType="slide"
+              animationType="slide"
         transparent={true}
         onRequestClose={() => setShowFilterModal(false)}
       >
@@ -594,7 +811,7 @@ const Communities = () => {
                 }}
               >
                 <ThemedText style={styles.resetButtonText}>Reset All</ThemedText>
-              </TouchableOpacity>
+                </TouchableOpacity>
               <TouchableOpacity
                 style={styles.applyButton}
                 onPress={() => setShowFilterModal(false)}
@@ -604,7 +821,7 @@ const Communities = () => {
             </View>
           </Pressable>
         </Pressable>
-      </Modal>
+            </Modal>
 
       {/* Create Community Modal */}
       <Modal
@@ -621,13 +838,13 @@ const Communities = () => {
             <ThemedView style={styles.modalContent}>
               <View style={styles.modalHeader}>
                 <ThemedText style={styles.modalTitle}>Create Community</ThemedText>
-                <TouchableOpacity 
+          <TouchableOpacity 
                   onPress={() => setShowCreateModal(false)}
-                  style={styles.closeButton}
+            style={styles.closeButton}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                >
+          >
                   <Ionicons name="close" size={24} color="#666" />
-                </TouchableOpacity>
+          </TouchableOpacity>
               </View>
               
               <ScrollView style={styles.formContainer}>
@@ -1326,5 +1543,157 @@ const styles = StyleSheet.create({
     color: '#007AFF',
     fontSize: 14,
     fontWeight: '600',
+  },
+  joinedButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    marginLeft: 'auto',
+    gap: 4,
+    backgroundColor: '#E8F5E9',
+  },
+  joinedButtonText: {
+    color: '#4CAF50',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  pendingButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    marginLeft: 'auto',
+    gap: 4,
+    backgroundColor: '#FFF3E0',
+  },
+  pendingButtonText: {
+    color: '#FFA000',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  activeCommunityCard: {
+    borderColor: '#E0E0E0',
+    borderWidth: 1,
+  },
+  tabContainer: {
+    paddingTop: 8,
+    backgroundColor: 'transparent',
+  },
+  tabWrapper: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+  },
+  tab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    position: 'relative',
+  },
+  activeTab: {
+    backgroundColor: 'transparent',
+  },
+  tabIcon: {
+    marginRight: 6,
+  },
+  tabText: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: '#666',
+  },
+  activeTabText: {
+    color: '#007AFF',
+    fontWeight: '600',
+  },
+  tabIndicatorContainer: {
+    height: 2,
+    backgroundColor: 'rgba(0, 0, 0, 0.1)',
+    position: 'relative',
+  },
+  tabIndicator: {
+    position: 'absolute',
+    height: '100%',
+    width: '50%',
+    backgroundColor: '#007AFF',
+    borderRadius: 1,
+  },
+  authorContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  authorPhoto: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    marginRight: 8,
+  },
+  authorPhotoPlaceholder: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F0F0F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  postHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  postAuthor: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+  },
+  postTime: {
+    fontSize: 12,
+    color: '#666',
+    marginTop: 2,
+  },
+  postMenuButton: {
+    padding: 4,
+  },
+  postCard: {
+    backgroundColor: '#F8FDFF',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  postTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginBottom: 8,
+  },
+  postContent: {
+    fontSize: 14,
+    color: '#444',
+    marginBottom: 12,
+    lineHeight: 20,
+  },
+  postActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 12,
+  },
+  postAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  postActionText: {
+    fontSize: 12,
+    color: '#666',
   },
 })
