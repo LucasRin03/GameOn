@@ -1,5 +1,5 @@
 import { useLocalSearchParams, Stack } from "expo-router";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import {
   collection,
   doc,
@@ -12,18 +12,7 @@ import {
   getDoc,
 } from "firebase/firestore";
 import { auth, db } from "../../utils/firebaseConfig";
-import {
-  View,
-  TextInput,
-  FlatList,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  SafeAreaView,
-} from "react-native";
-import { format } from "date-fns";
+import ChatInterface from "../../components/ChatInterface";
 
 // Show timestamp if more than 15 minutes passed between messages
 const shouldShowTimestamp = (prev, curr) => {
@@ -53,8 +42,7 @@ export default function ChatScreen() {
   const { id: receiverId, name, profilePic } = useLocalSearchParams();
   const currentUser = auth.currentUser;
   const [messages, setMessages] = useState([]);
-  const [input, setInput] = useState("");
-  const flatListRef = useRef(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   const chatId =
     currentUser?.uid > receiverId
@@ -66,18 +54,26 @@ export default function ChatScreen() {
     const messagesRef = collection(db, "chats", chatId, "messages");
     const q = query(messagesRef, orderBy("timestamp"));
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      setMessages(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+      const messageList = snapshot.docs.map((doc) => ({ 
+        id: doc.id, 
+        ...doc.data(),
+        userId: doc.data().senderId, // Map senderId to userId for ChatInterface
+        userName: doc.data().senderId === currentUser?.uid ? 'You' : name || 'Unknown',
+        createdAt: doc.data().timestamp
+      }));
+      setMessages(messageList);
+      setIsLoading(false);
     });
 
     return () => unsubscribe();
   }, [chatId]);
 
-  const sendMessage = async () => {
-    if (input.trim() === "") return;
+  const handleSendMessage = async (messageText) => {
+    if (!messageText.trim()) return;
 
     try {
       await addDoc(collection(db, "chats", chatId, "messages"), {
-        text: input,
+        text: messageText,
         senderId: currentUser.uid,
         receiverId,
         timestamp: serverTimestamp(),
@@ -95,7 +91,7 @@ export default function ChatScreen() {
       await setDoc(
         doc(db, "messages", chatId),
         {
-          lastMessage: input,
+          lastMessage: messageText,
           timestamp: serverTimestamp(),
           participants: [currentUser.uid, receiverId],
           userPreviews: {
@@ -119,41 +115,9 @@ export default function ChatScreen() {
         { merge: true }
       );
 
-      setInput("");
     } catch (error) {
       console.error("Error sending message:", error);
     }
-  };
-
-  const renderItem = ({ item, index }) => {
-    const isSent = item.senderId === currentUser?.uid;
-    const prevMsg = index > 0 ? messages[index - 1] : null;
-    const showTime = shouldShowTimestamp(prevMsg, item);
-
-    return (
-      <>
-        {showTime && (
-          <Text style={styles.timestampDivider}>
-            {formatTimestampLabel(item.timestamp)}
-          </Text>
-        )}
-        <View
-          style={[
-            styles.messageContainer,
-            isSent ? styles.sent : styles.received,
-          ]}
-        >
-          <View
-            style={[
-              styles.messageBubble,
-              isSent ? styles.sentBubble : styles.receivedBubble,
-            ]}
-          >
-            <Text style={styles.messageText}>{item.text}</Text>
-          </View>
-        </View>
-      </>
-    );
   };
 
   return (
@@ -164,106 +128,13 @@ export default function ChatScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#fff" }}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
-          keyboardVerticalOffset={90}
-        >
-          <FlatList
-            ref={flatListRef}
-            data={messages}
-            keyExtractor={(item) => item.id}
-            renderItem={renderItem}
-            contentContainerStyle={styles.messageList}
-            onContentSizeChange={() =>
-              flatListRef.current?.scrollToEnd({ animated: true })
-            }
-          />
-
-          <View style={styles.inputContainer}>
-            <TextInput
-              style={styles.input}
-              value={input}
-              onChangeText={setInput}
-              placeholder="Type your message"
-              placeholderTextColor="#999"
-              returnKeyType="send"
-              onSubmitEditing={sendMessage}
-              blurOnSubmit={true}
-              multiline={false}
-            />
-            <TouchableOpacity onPress={sendMessage} style={styles.sendButton}>
-              <Text style={styles.sendText}>Send</Text>
-            </TouchableOpacity>
-          </View>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
+      <ChatInterface
+        messages={messages}
+        onSendMessage={handleSendMessage}
+        isLoading={isLoading}
+        placeholder="Type your message..."
+        currentUserId={currentUser?.uid}
+      />
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  messageList: {
-    padding: 10,
-  },
-  messageContainer: {
-    marginBottom: 10,
-    maxWidth: "75%",
-  },
-  sent: {
-    alignSelf: "flex-end",
-    alignItems: "flex-end",
-  },
-  received: {
-    alignSelf: "flex-start",
-    alignItems: "flex-start",
-  },
-  messageBubble: {
-    padding: 10,
-    borderRadius: 10,
-  },
-  sentBubble: {
-    backgroundColor: "#DCF8C6",
-  },
-  receivedBubble: {
-    backgroundColor: "#E5E5EA",
-  },
-  messageText: {
-    fontSize: 16,
-  },
-  timestampDivider: {
-    alignSelf: "center",
-    fontSize: 12,
-    color: "#888",
-    marginVertical: 10,
-  },
-  inputContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderTopWidth: 1,
-    borderColor: "#ccc",
-    backgroundColor: "#fff",
-  },
-  input: {
-    flex: 1,
-    backgroundColor: "#f1f1f1",
-    borderRadius: 20,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    fontSize: 16,
-    marginRight: 10,
-  },
-  sendButton: {
-    backgroundColor: "#007AFF",
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    borderRadius: 20,
-  },
-  sendText: {
-    color: "white",
-    fontWeight: "bold",
-  },
-});

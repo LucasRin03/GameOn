@@ -374,14 +374,18 @@ const Messages = () => {
       ) : (
         filteredFriends.length === 0 ? (
           <View style={styles.emptyStateContainer}>
-            <View style={[styles.emptyIconContainer, { backgroundColor: isDark ? '#1a1a1a' : '#F3F4F6' }]}>
-              <Ionicons name="people-outline" size={48} color={mutedText} />
+            <View style={[styles.emptyIconContainer, { 
+              backgroundColor: isDark ? 'rgba(0, 122, 255, 0.1)' : 'rgba(0, 122, 255, 0.08)',
+              borderWidth: 2,
+              borderColor: isDark ? 'rgba(0, 122, 255, 0.2)' : 'rgba(0, 122, 255, 0.15)',
+            }]}>
+              <Ionicons name="people-outline" size={48} color="#007AFF" />
             </View>
             <ThemedText style={[styles.noChats, { color: textColor }]}>
               No Friends Yet
             </ThemedText>
             <ThemedText style={[styles.noChatsSubtext, { color: mutedText }]}>
-              Add friends from the Players tab to start chatting!
+              Add friends from the Players tab to start chatting and playing tennis together!
             </ThemedText>
           </View>
         ) : (

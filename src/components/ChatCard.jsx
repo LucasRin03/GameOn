@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   friendMessage: {
-    color: "#007AFF",
+    color: "#6B7280",
     fontWeight: "500",
   },
   meta: {
@@ -145,20 +145,22 @@ const styles = StyleSheet.create({
   iconContainer: {
     padding: 8,
     borderRadius: 20,
-    backgroundColor: '#F8FDFF',
+    backgroundColor: 'rgba(0, 122, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 122, 255, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
     minWidth: 36,
     minHeight: 36,
   },
   friendIconContainer: {
-    backgroundColor: '#EBF4FF',
+    backgroundColor: 'rgba(0, 122, 255, 0.08)',
     borderWidth: 1,
-    borderColor: '#007AFF',
+    borderColor: 'rgba(0, 122, 255, 0.2)',
   },
   friendStatus: {
     fontSize: 11,
-    color: "#007AFF",
+    color: "#6B7280",
     fontWeight: "500",
     textAlign: "center",
     marginTop: 2,

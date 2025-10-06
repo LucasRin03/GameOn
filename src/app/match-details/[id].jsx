@@ -99,7 +99,11 @@ const MatchDetails = () => {
       const matchData = matchDoc.data();
       const currentParticipants = matchData.participants || [];
       const playersNeeded = matchData.playersNeeded || 1;
-      const totalCapacity = playersNeeded + 1; // +1 for creator
+      
+      // Calculate total capacity based on match type
+      // Singles: 2 total (creator + 1), Doubles: 4 total (creator + 3)
+      const isDoubles = matchData.matchType === 'doubles';
+      const totalCapacity = isDoubles ? 4 : 2;
       
       // Check if adding this user would exceed capacity
       if (currentParticipants.length >= totalCapacity) {
@@ -181,6 +185,19 @@ const MatchDetails = () => {
       console.error('❌ Error formatting date:', error, 'dateString:', dateString);
       return 'Date error';
     }
+  };
+
+  const isMatchCompleted = () => {
+    if (!match) return false;
+    const matchDateTime = new Date(`${match.matchDate}T${match.endTime}`);
+    return matchDateTime < new Date();
+  };
+
+  const canAddResults = () => {
+    if (!match || !auth.currentUser) return false;
+    const isParticipant = match.participants && match.participants.includes(auth.currentUser.uid);
+    const isCreator = match.createdBy === auth.currentUser.uid;
+    return (isParticipant || isCreator) && isMatchCompleted();
   };
 
   if (loading) {
@@ -335,6 +352,85 @@ const MatchDetails = () => {
             </ThemedText>
           </View>
         )}
+
+        {/* Match Results Section */}
+        {match.results && (
+          <View style={[styles.card, { backgroundColor: cardBg }]}>
+            <ThemedText style={[styles.title, { color: textColor }]}>
+              Match Results
+            </ThemedText>
+            
+            <View style={styles.resultsContainer}>
+              <View style={styles.winnerSection}>
+                <Ionicons name="trophy" size={24} color="#FFD700" />
+                <ThemedText style={[styles.winnerText, { color: textColor }]}>
+                  Winner: {match.results.winner === 'player1' ? 'Player 1' : 'Player 2'}
+                </ThemedText>
+              </View>
+              
+              {match.results.sets && match.results.sets.length > 0 && (
+                <View style={styles.scoresSection}>
+                  <ThemedText style={[styles.scoresTitle, { color: textColor }]}>
+                    Set Scores
+                  </ThemedText>
+                  {match.results.sets.map((set, index) => (
+                    <View key={index} style={styles.setScore}>
+                      <ThemedText style={[styles.setLabel, { color: mutedText }]}>
+                        Set {index + 1}:
+                      </ThemedText>
+                      <ThemedText style={[styles.scoreText, { color: textColor }]}>
+                        {set.player1} - {set.player2}
+                      </ThemedText>
+                    </View>
+                  ))}
+                </View>
+              )}
+              
+              {match.results.rating > 0 && (
+                <View style={styles.ratingSection}>
+                  <ThemedText style={[styles.ratingLabel, { color: mutedText }]}>
+                    Match Rating:
+                  </ThemedText>
+                  <View style={styles.starsContainer}>
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <Ionicons
+                        key={star}
+                        name={star <= match.results.rating ? 'star' : 'star-outline'}
+                        size={16}
+                        color={star <= match.results.rating ? '#FFD700' : mutedText}
+                      />
+                    ))}
+                  </View>
+                </View>
+              )}
+              
+              {match.results.notes && (
+                <View style={styles.notesSection}>
+                  <ThemedText style={[styles.notesLabel, { color: mutedText }]}>
+                    Notes:
+                  </ThemedText>
+                  <ThemedText style={[styles.notesText, { color: textColor }]}>
+                    {match.results.notes}
+                  </ThemedText>
+                </View>
+              )}
+            </View>
+          </View>
+        )}
+
+        {/* Add Results Button */}
+        {canAddResults() && (
+          <TouchableOpacity
+            style={styles.addResultsButton}
+            onPress={() => router.push(`/match-results/${id}`)}
+          >
+            <Ionicons name="trophy-outline" size={20} color="white" />
+            <ThemedText style={styles.addResultsButtonText}>
+              {match.results ? 'Update Results' : 'Add Match Results'}
+            </ThemedText>
+          </TouchableOpacity>
+        )}
+        
         </ScrollView>
       </ThemedView>
     </>
@@ -463,6 +559,77 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 12,
     fontWeight: '600',
+  },
+  // Results styles
+  resultsContainer: {
+    gap: 16,
+  },
+  winnerSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+  },
+  winnerText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  scoresSection: {
+    gap: 8,
+  },
+  scoresTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  setScore: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  setLabel: {
+    fontSize: 14,
+    minWidth: 50,
+  },
+  scoreText: {
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  ratingSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  ratingLabel: {
+    fontSize: 14,
+  },
+  starsContainer: {
+    flexDirection: 'row',
+    gap: 2,
+  },
+  notesSection: {
+    gap: 4,
+  },
+  notesLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  addResultsButton: {
+    backgroundColor: '#007AFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    padding: 16,
+    borderRadius: 12,
+    marginTop: 8,
+    marginHorizontal: 16,
+    marginBottom: 16,
+  },
+  addResultsButtonText: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
 });
 

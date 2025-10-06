@@ -107,6 +107,14 @@ const CreateMatch = () => {
     })()
   }, [])
 
+  // Auto-adjust playersNeeded when matchType changes
+  useEffect(() => {
+    const maxPlayers = matchType === 'singles' ? 1 : 3;
+    if (playersNeeded > maxPlayers) {
+      setPlayersNeeded(maxPlayers);
+    }
+  }, [matchType])
+
   const handleDateChange = (event, selectedDate) => {
     if (Platform.OS === 'android') {
       setShowDatePicker(false)
@@ -139,11 +147,9 @@ const CreateMatch = () => {
         const roundedTime = roundToNearestHalfHour(selectedTime);
         setStartTime(roundedTime);
 
-        // Ensure end time is at least 30 minutes after start time
+        // Always ensure end time is at least 30 minutes after start time
         const minEndTime = new Date(roundedTime.getTime() + 30 * 60 * 1000);
-        if (endTime <= roundedTime) {
-          setEndTime(roundToNearestHalfHour(minEndTime));
-        }
+        setEndTime(roundToNearestHalfHour(minEndTime));
       }
     }
   };
@@ -154,9 +160,13 @@ const CreateMatch = () => {
       if (selectedTime) {
         const roundedTime = roundToNearestHalfHour(selectedTime);
         
-        // Validate: End time must be after start time
-        if (roundedTime <= startTime) {
-          Alert.alert("Invalid Time", "End time must be after start time.");
+        // Validate: End time must be at least 30 minutes after start time
+        const minEndTime = new Date(startTime.getTime() + 30 * 60 * 1000);
+        if (roundedTime < minEndTime) {
+          Alert.alert(
+            "Invalid Duration", 
+            "Tennis matches must be at least 30 minutes long. Please select a later end time."
+          );
           return;
         }
         
@@ -190,19 +200,21 @@ const CreateMatch = () => {
     }
 
     if (isEndTime) {
-      // Validate end time is after start time
-      if (newTime <= startTime) {
-        Alert.alert("Invalid Time", "End time must be after start time.");
+      // Validate end time is at least 30 minutes after start time
+      const minEndTime = new Date(startTime.getTime() + 30 * 60 * 1000);
+      if (newTime < minEndTime) {
+        Alert.alert(
+          "Invalid Duration", 
+          "Tennis matches must be at least 30 minutes long. Please select a later end time."
+        );
         return;
       }
       setEndTime(newTime);
     } else {
       setStartTime(newTime);
-      // Update end time if needed
+      // Always ensure end time is at least 30 minutes after start time
       const minEndTime = new Date(newTime.getTime() + 30 * 60 * 1000);
-      if (endTime <= newTime) {
-        setEndTime(roundToNearestHalfHour(minEndTime));
-      }
+      setEndTime(roundToNearestHalfHour(minEndTime));
     }
   };
 
@@ -245,7 +257,7 @@ const CreateMatch = () => {
       return false
     }
 
-    // More precise date validation - check if combined datetime is in the future
+    // Enforce 1-day minimum scheduling for tennis matches
     const combinedDateTime = new Date(
       matchDate.getFullYear(),
       matchDate.getMonth(),
@@ -254,13 +266,26 @@ const CreateMatch = () => {
       startTime.getMinutes()
     );
     
-    if (combinedDateTime <= new Date()) {
-      Alert.alert('Invalid Time', 'Please select a future date and time for the match.')
+    const now = new Date();
+    const tomorrow = new Date(now);
+    tomorrow.setDate(now.getDate() + 1);
+    tomorrow.setHours(0, 0, 0, 0); // Start of tomorrow
+    
+    if (combinedDateTime < tomorrow) {
+      Alert.alert(
+        'Advance Booking Required', 
+        'Tennis matches must be scheduled at least 1 day in advance to ensure proper preparation and court availability.'
+      )
       return false
     }
 
-    if (endTime <= startTime) {
-      Alert.alert('Invalid Time', 'End time must be after start time.')
+    // Validate match duration (minimum 30 minutes)
+    const durationMinutes = (endTime - startTime) / (1000 * 60);
+    if (durationMinutes < 30) {
+      Alert.alert(
+        'Invalid Duration', 
+        'Tennis matches must be at least 30 minutes long. Please adjust your start or end time.'
+      )
       return false
     }
 
@@ -270,9 +295,10 @@ const CreateMatch = () => {
     }
 
     // Validate players needed based on match type
-    const maxPlayers = matchType === 'singles' ? 2 : 4
-    if (playersNeeded > maxPlayers - 1) {
-      Alert.alert('Invalid Players', `Maximum ${maxPlayers - 1} players can be needed for ${matchType}.`)
+    // Singles: max 1 additional player (2 total), Doubles: max 3 additional players (4 total)
+    const maxAdditionalPlayers = matchType === 'singles' ? 1 : 3;
+    if (playersNeeded > maxAdditionalPlayers) {
+      Alert.alert('Invalid Players', `Maximum ${maxAdditionalPlayers} additional player${maxAdditionalPlayers > 1 ? 's' : ''} can be needed for ${matchType}.`)
       return false
     }
 
@@ -468,7 +494,10 @@ const CreateMatch = () => {
           <ThemedText style={styles.playersCount}>{playersNeeded}</ThemedText>
           <TouchableOpacity
             style={styles.playersButton}
-            onPress={() => setPlayersNeeded(Math.min(4, playersNeeded + 1))}
+            onPress={() => {
+              const maxPlayers = matchType === 'singles' ? 1 : 3;
+              setPlayersNeeded(Math.min(maxPlayers, playersNeeded + 1));
+            }}
           >
             <Ionicons name="add" size={24} color="#007AFF" />
           </TouchableOpacity>
@@ -697,15 +726,10 @@ const CreateMatch = () => {
               display="spinner" // Use spinner for modal display on iOS
               onChange={handleDateChange}
               minimumDate={(() => {
-                const today = new Date();
-                // Allow today if there's still time, otherwise tomorrow
-                const currentHour = today.getHours();
-                if (currentHour >= 22) { // After 10 PM, start from tomorrow
-                  const tomorrow = new Date();
-                  tomorrow.setDate(tomorrow.getDate() + 1);
-                  return tomorrow;
-                }
-                return today;
+                // Enforce 1-day minimum - always start from tomorrow
+                const tomorrow = new Date();
+                tomorrow.setDate(tomorrow.getDate() + 1);
+                return tomorrow;
               })()}
               maximumDate={(() => {
                 const oneMonthLater = new Date();

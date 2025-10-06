@@ -84,8 +84,11 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   actionButton: {
+    marginLeft: 12,
     padding: 8,
     borderRadius: 8,
-    backgroundColor: "#F8FDFF",
+    backgroundColor: "rgba(0, 122, 255, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(0, 122, 255, 0.15)",
   },
 });

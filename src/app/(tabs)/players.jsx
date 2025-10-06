@@ -272,10 +272,13 @@ const Players = () => {
                   }
                   
                   // Check participant count vs capacity
-                  // Note: playersNeeded is ADDITIONAL players needed beyond the creator
                   const currentParticipants = match.participants ? match.participants.length : 0;
                   const playersNeeded = match.playersNeeded || 1;
-                  const totalCapacity = playersNeeded + 1; // +1 for the creator
+                  
+                  // Calculate total capacity based on match type
+                  // Singles: 2 total (creator + 1), Doubles: 4 total (creator + 3)
+                  const isDoubles = match.matchType === 'doubles';
+                  const totalCapacity = isDoubles ? 4 : 2;
                   
                   if (currentParticipants >= totalCapacity) {
                     console.log(`❌ Excluding ${match.id}: Full capacity (${currentParticipants}/${totalCapacity})`);
@@ -554,23 +557,34 @@ const Players = () => {
           {gameSubTab === "Available" && (
             availableMatches.length === 0 ? (
               <View style={styles.emptyContainer}>
-                <View style={[styles.emptyIconContainer, { backgroundColor: isDark ? '#1a1a1a' : '#F3F4F6' }]}>
-                  <Ionicons name="search-outline" size={48} color={mutedText} />
+                <View style={[styles.emptyIconContainer, { 
+                  backgroundColor: isDark ? 'rgba(0, 122, 255, 0.1)' : 'rgba(0, 122, 255, 0.08)',
+                  borderWidth: 2,
+                  borderColor: isDark ? 'rgba(0, 122, 255, 0.2)' : 'rgba(0, 122, 255, 0.15)',
+                }]}>
+                  <Ionicons name="search-outline" size={48} color="#007AFF" />
                 </View>
                 <ThemedText style={[styles.emptyTitle, { color: textColor }]}>
-                  No available games
+                  No available matches
                 </ThemedText>
                 <ThemedText style={[styles.emptyText, { color: mutedText }]}>
-                  No other players have created matches yet. Be the first to create one!
+                  No other players have created tennis matches yet. Be the first to create one and start playing!
                 </ThemedText>
                 <TouchableOpacity 
-                  style={styles.createButton}
+                  style={[styles.createButton, {
+                    backgroundColor: '#007AFF',
+                    shadowColor: '#007AFF',
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.3,
+                    shadowRadius: 8,
+                    elevation: 6,
+                  }]}
                   onPress={() => router.push('/create-match')}
                 >
-                  <Ionicons name="add" size={20} color="#fff" />
+                  <Ionicons name="add-circle" size={20} color="#fff" />
                   <Text style={styles.createButtonText}>Create Match</Text>
                 </TouchableOpacity>
-            </View>
+              </View>
           ) : (
             <FlatList
               data={availableMatches}
@@ -600,20 +614,31 @@ const Players = () => {
           {gameSubTab === "My Matches" && (
             myMatches.length === 0 ? (
               <View style={styles.emptyContainer}>
-                <View style={[styles.emptyIconContainer, { backgroundColor: isDark ? '#1a1a1a' : '#F3F4F6' }]}>
-                  <Ionicons name="calendar-outline" size={48} color={mutedText} />
+                <View style={[styles.emptyIconContainer, { 
+                  backgroundColor: isDark ? 'rgba(0, 122, 255, 0.1)' : 'rgba(0, 122, 255, 0.08)',
+                  borderWidth: 2,
+                  borderColor: isDark ? 'rgba(0, 122, 255, 0.2)' : 'rgba(0, 122, 255, 0.15)',
+                }]}>
+                  <Ionicons name="calendar-outline" size={48} color="#007AFF" />
                 </View>
                 <ThemedText style={[styles.emptyTitle, { color: textColor }]}>
-                  No matches created
+                  No matches yet
                 </ThemedText>
                 <ThemedText style={[styles.emptyText, { color: mutedText }]}>
-                  You haven't created any matches yet. Create your first match to get started!
+                  You haven't created or joined any tennis matches yet. Create your first match to get started!
                 </ThemedText>
                 <TouchableOpacity 
-                  style={styles.createButton}
+                  style={[styles.createButton, {
+                    backgroundColor: '#007AFF',
+                    shadowColor: '#007AFF',
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.3,
+                    shadowRadius: 8,
+                    elevation: 6,
+                  }]}
                   onPress={() => router.push('/create-match')}
                 >
-                  <Ionicons name="add" size={20} color="#fff" />
+                  <Ionicons name="add-circle" size={20} color="#fff" />
                   <Text style={styles.createButtonText}>Create Match</Text>
                 </TouchableOpacity>
               </View>

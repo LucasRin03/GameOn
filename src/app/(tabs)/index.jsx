@@ -62,16 +62,33 @@ const Home = () => {
     }
   }, [])
 
+  // Helper function to validate match data
+  const isValidMatchData = (matchData) => {
+    if (!matchData.matchDate || !matchData.startTime) {
+      return false;
+    }
+    
+    try {
+      const testDate = new Date(`${matchData.matchDate}T${matchData.startTime}`);
+      return !isNaN(testDate.getTime());
+    } catch {
+      return false;
+    }
+  };
+
   const loadUpcomingMatches = useCallback(async () => {
     try {
       setIsLoadingMatches(true);
       const user = auth.currentUser;
       if (!user) {
+        console.log('📅 No user logged in, clearing matches');
         setUpcomingMatches([]);
         return;
       }
 
-      // Query matches where user is a participant or creator
+      console.log('📅 Loading upcoming matches for user:', user.uid);
+
+      // Query matches where user is a participant
       const matchesQuery = query(
         collection(db, 'matches'),
         where('participants', 'array-contains', user.uid)
@@ -80,54 +97,118 @@ const Home = () => {
       const matchesSnapshot = await getDocs(matchesQuery);
       const matches = [];
 
+      console.log('📅 Found', matchesSnapshot.size, 'matches where user is participant');
+
       matchesSnapshot.docs.forEach(doc => {
         const matchData = { id: doc.id, ...doc.data() };
         
-        // Only include matches that are closed/full (have been joined) and are in the future
-        const matchDateTime = new Date(`${matchData.matchDate}T${matchData.startTime}`);
-        const now = new Date();
+        console.log('📅 Checking participant match:', {
+          id: matchData.id,
+          matchDate: matchData.matchDate,
+          startTime: matchData.startTime,
+          participants: matchData.participants,
+          status: matchData.status
+        });
         
-        // Include if future match and either:
-        // 1. Status is 'full' or 'closed' (confirmed matches)
-        // 2. User is a participant (they joined successfully)
-        if (matchDateTime > now && 
-            (matchData.status === 'full' || 
-             matchData.status === 'closed' || 
-             (matchData.participants && matchData.participants.includes(user.uid)))) {
-          matches.push(matchData);
+        // Validate match data before processing
+        if (!isValidMatchData(matchData)) {
+          console.log('⚠️ Skipping match with invalid date/time:', {
+            id: matchData.id,
+            matchDate: matchData.matchDate,
+            startTime: matchData.startTime
+          });
+          return;
+        }
+
+        try {
+          const matchDateTime = new Date(`${matchData.matchDate}T${matchData.startTime}`);
+          const now = new Date();
+          
+          console.log('📅 Match time check:', {
+            matchDateTime: matchDateTime.toISOString(),
+            now: now.toISOString(),
+            isFuture: matchDateTime > now
+          });
+          
+          // Include if future match and user is a participant
+          if (matchDateTime > now && matchData.participants && matchData.participants.includes(user.uid)) {
+            console.log('✅ Adding participant match to calendar:', matchData.id);
+            matches.push(matchData);
+          }
+        } catch (dateError) {
+          console.error('❌ Error parsing date for match:', matchData.id, dateError);
         }
       });
 
-      // Also check matches created by user that are full
+      // Also check matches created by user
       const createdMatchesQuery = query(
         collection(db, 'matches'),
         where('createdBy', '==', user.uid)
       );
       
       const createdSnapshot = await getDocs(createdMatchesQuery);
+      console.log('📅 Found', createdSnapshot.size, 'matches created by user');
+      
       createdSnapshot.docs.forEach(doc => {
         const matchData = { id: doc.id, ...doc.data() };
         
-        // Only include matches that are closed/full and are in the future
-        const matchDateTime = new Date(`${matchData.matchDate}T${matchData.startTime}`);
-        const now = new Date();
+        console.log('📅 Checking created match:', {
+          id: matchData.id,
+          matchDate: matchData.matchDate,
+          startTime: matchData.startTime,
+          participants: matchData.participants,
+          status: matchData.status
+        });
         
-        // Include if future match and status is 'full' or 'closed' (confirmed matches)
-        if (matchDateTime > now && (matchData.status === 'full' || matchData.status === 'closed')) {
-          // Check if not already in the array (avoid duplicates)
-          if (!matches.find(m => m.id === matchData.id)) {
-            matches.push(matchData);
+        // Validate match data before processing
+        if (!isValidMatchData(matchData)) {
+          console.log('⚠️ Skipping created match with invalid date/time:', {
+            id: matchData.id,
+            matchDate: matchData.matchDate,
+            startTime: matchData.startTime
+          });
+          return;
+        }
+
+        try {
+          const matchDateTime = new Date(`${matchData.matchDate}T${matchData.startTime}`);
+          const now = new Date();
+          
+          // Include if future match created by user
+          if (matchDateTime > now) {
+            // Check if not already in the array (avoid duplicates)
+            if (!matches.find(m => m.id === matchData.id)) {
+              console.log('✅ Adding created match to calendar:', matchData.id);
+              matches.push(matchData);
+            } else {
+              console.log('⚠️ Skipping duplicate created match:', matchData.id);
+            }
           }
+        } catch (dateError) {
+          console.error('❌ Error parsing date for created match:', matchData.id, dateError);
         }
       });
 
-      // Sort by date/time
+      // Sort by date/time with error handling
       matches.sort((a, b) => {
-        const dateA = new Date(`${a.matchDate}T${a.startTime}`);
-        const dateB = new Date(`${b.matchDate}T${b.startTime}`);
-        return dateA - dateB;
+        try {
+          const dateA = new Date(`${a.matchDate}T${a.startTime}`);
+          const dateB = new Date(`${b.matchDate}T${b.startTime}`);
+          
+          // Validate dates before comparing
+          if (isNaN(dateA.getTime()) || isNaN(dateB.getTime())) {
+            console.log('⚠️ Invalid date in sorting, using fallback order');
+            return 0; // Keep original order if dates are invalid
+          }
+          
+          return dateA - dateB;
+        } catch (sortError) {
+          console.error('❌ Error sorting matches:', sortError);
+          return 0;
+        }
       });
 
+      console.log('📅 Final calendar matches:', matches.length, matches.map(m => ({ id: m.id, date: m.matchDate, time: m.startTime })));
       setUpcomingMatches(matches);
     } catch (error) {
       console.error('Error loading upcoming matches:', error);
@@ -164,6 +245,104 @@ const Home = () => {
     } catch (error) {
       return `${matchDate}, ${startTime}`;
     }
+  };
+
+  const getWeekDays = () => {
+    const today = new Date();
+    const currentDay = today.getDay(); // 0 = Sunday, 1 = Monday, etc.
+    const startOfWeek = new Date(today);
+    startOfWeek.setDate(today.getDate() - currentDay); // Start from Sunday
+    
+    const days = [];
+    for (let i = 0; i < 7; i++) {
+      const day = new Date(startOfWeek);
+      day.setDate(startOfWeek.getDate() + i);
+      days.push(day);
+    }
+    return days;
+  };
+
+  const getMatchesForDay = (date) => {
+    const dateString = date.toISOString().split('T')[0];
+    return upcomingMatches.filter(match => {
+      const matchDate = new Date(match.matchDate).toISOString().split('T')[0];
+      return matchDate === dateString;
+    });
+  };
+
+  const renderWeeklyCalendar = () => {
+    const weekDays = getWeekDays();
+    const today = new Date().toDateString();
+
+    return (
+      <View style={styles.weeklyCalendar}>
+        <View style={styles.weekHeader}>
+          {weekDays.map((day, index) => {
+            const isToday = day.toDateString() === today;
+            const dayMatches = getMatchesForDay(day);
+            
+            return (
+              <View key={index} style={[styles.dayColumn, isToday && styles.todayColumn]}>
+                <View style={[styles.dayHeader, isToday && styles.todayHeader]}>
+                  <ThemedText style={[
+                    styles.dayName, 
+                    isToday && styles.todayText
+                  ]}>
+                    {day.toLocaleDateString([], { weekday: 'short' })}
+                  </ThemedText>
+                  <ThemedText style={[
+                    styles.dayNumber, 
+                    isToday && styles.todayText
+                  ]}>
+                    {day.getDate()}
+                  </ThemedText>
+                </View>
+                
+                <View style={styles.dayMatches}>
+                  {dayMatches.length > 0 ? (
+                    dayMatches.slice(0, 2).map((match, matchIndex) => (
+                      <TouchableOpacity
+                        key={match.id}
+                        style={styles.miniMatchCard}
+                        onPress={() => router.push(`/match-details/${match.id}`)}
+                      >
+                        <View style={styles.miniMatchTime}>
+                          <Ionicons name="time-outline" size={10} color="#007AFF" />
+                          <ThemedText style={styles.miniMatchTimeText}>
+                            {new Date(`${match.matchDate}T${match.startTime}`).toLocaleTimeString([], { 
+                              hour: 'numeric', 
+                              minute: '2-digit' 
+                            })}
+                          </ThemedText>
+                        </View>
+                        <ThemedText style={styles.miniMatchType} numberOfLines={1}>
+                          {match.matchType || 'Singles'}
+                        </ThemedText>
+                      </TouchableOpacity>
+                    ))
+                  ) : (
+                    <View style={styles.noMatchesIndicator}>
+                      <ThemedText style={styles.noMatchesText}>—</ThemedText>
+                    </View>
+                  )}
+                  
+                  {dayMatches.length > 2 && (
+                    <TouchableOpacity 
+                      style={styles.moreMatchesIndicator}
+                      onPress={() => router.push('/(tabs)/players?tab=games')}
+                    >
+                      <ThemedText style={styles.moreMatchesText}>
+                        +{dayMatches.length - 2}
+                      </ThemedText>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      </View>
+    );
   };
 
   const renderMatchItem = (match) => (
@@ -282,10 +461,10 @@ const Home = () => {
             </TouchableOpacity>
           </View>
 
-          {/* Upcoming Matches */}
+          {/* Weekly Calendar */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <ThemedText style={styles.sectionTitle}>Upcoming Matches</ThemedText>
+              <ThemedText style={styles.sectionTitle}>Matches This Week</ThemedText>
               <TouchableOpacity onPress={() => router.push('/(tabs)/players?tab=games')}>
                 <ThemedText style={styles.seeAllButton}>See All</ThemedText>
               </TouchableOpacity>
@@ -298,29 +477,27 @@ const Home = () => {
                   <ThemedText style={styles.emptyStateTitle}>Loading matches...</ThemedText>
                 </View>
               </View>
-            ) : upcomingMatches.length > 0 ? (
-              <View style={styles.matchesContainer}>
-                {upcomingMatches.slice(0, 3).map(renderMatchItem)}
-                {upcomingMatches.length > 3 && (
-                  <TouchableOpacity 
-                    style={styles.showMoreButton}
-                    onPress={() => router.push('/(tabs)/players?tab=games')}
-                  >
-                    <ThemedText style={styles.showMoreText}>
-                      +{upcomingMatches.length - 3} more matches
-                    </ThemedText>
-                    <Ionicons name="chevron-forward" size={16} color="#007AFF" />
-                  </TouchableOpacity>
-                )}
-              </View>
             ) : (
-              <View style={styles.matchCard}>
-                <View style={styles.emptyStateContainer}>
-                  <Ionicons name="calendar-outline" size={40} color="#666" />
-                  <ThemedText style={styles.emptyStateTitle}>No upcoming matches</ThemedText>
-                  <ThemedText style={styles.emptyStateText}>
-                    Create or join a match to get started!
-                  </ThemedText>
+              renderWeeklyCalendar()
+            )}
+            
+            {/* Next Few Matches List */}
+            {upcomingMatches.length > 0 && (
+              <View style={styles.nextMatchesSection}>
+                <ThemedText style={styles.nextMatchesTitle}>Next Matches</ThemedText>
+                <View style={styles.matchesContainer}>
+                  {upcomingMatches.slice(0, 2).map(renderMatchItem)}
+                  {upcomingMatches.length > 2 && (
+                    <TouchableOpacity 
+                      style={styles.showMoreButton}
+                      onPress={() => router.push('/(tabs)/players?tab=games')}
+                    >
+                      <ThemedText style={styles.showMoreText}>
+                        +{upcomingMatches.length - 2} more matches
+                      </ThemedText>
+                      <Ionicons name="chevron-forward" size={16} color="#007AFF" />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
             )}
@@ -556,5 +733,121 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#007AFF',
     fontWeight: '500',
+  },
+  // Weekly Calendar Styles
+  weeklyCalendar: {
+    backgroundColor: '#F8FDFF',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  weekHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  dayColumn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 2,
+  },
+  todayColumn: {
+    backgroundColor: 'rgba(0, 122, 255, 0.1)',
+    borderRadius: 12,
+    paddingVertical: 8,
+  },
+  dayHeader: {
+    alignItems: 'center',
+    marginBottom: 8,
+    paddingVertical: 4,
+  },
+  todayHeader: {
+    backgroundColor: '#007AFF',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  dayName: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#666',
+    textTransform: 'uppercase',
+  },
+  dayNumber: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    marginTop: 2,
+  },
+  todayText: {
+    color: 'white',
+  },
+  dayMatches: {
+    width: '100%',
+    minHeight: 60,
+    gap: 4,
+  },
+  miniMatchCard: {
+    backgroundColor: 'white',
+    borderRadius: 6,
+    padding: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#007AFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  miniMatchTime: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    marginBottom: 2,
+  },
+  miniMatchTimeText: {
+    fontSize: 10,
+    color: '#007AFF',
+    fontWeight: '500',
+  },
+  miniMatchType: {
+    fontSize: 10,
+    color: '#333',
+    fontWeight: '600',
+  },
+  noMatchesIndicator: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 40,
+  },
+  noMatchesText: {
+    fontSize: 16,
+    color: '#ccc',
+    fontWeight: '300',
+  },
+  moreMatchesIndicator: {
+    backgroundColor: '#E8F4FD',
+    borderRadius: 4,
+    padding: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moreMatchesText: {
+    fontSize: 10,
+    color: '#007AFF',
+    fontWeight: '600',
+  },
+  nextMatchesSection: {
+    marginTop: 16,
+  },
+  nextMatchesTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 12,
   },
 });
